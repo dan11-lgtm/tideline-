@@ -125,10 +125,16 @@ a{color:var(--primary)}
   <div class="banner warn" x-show="!hasData" x-cloak>No forecast yet. Connect to the internet and tap refresh. Once loaded, the last forecast stays readable offline.</div>
   <div class="banner" x-show="hasData && ageHours()>12" x-cloak x-text="'Forecast is '+Math.round(ageHours())+' hours old – refresh when you have signal.'"></div>
 
+  <div class="chips" role="group" aria-label="Mode">
+    <button class="chip" :aria-pressed="f.mode===''" @click="f.mode='';rank()">All fishing</button>
+    <button class="chip" :aria-pressed="f.mode==='pop'" @click="f.mode='pop';rank()">Land-based popping</button>
+    <button class="chip" :aria-pressed="f.mode==='top'" @click="f.mode='top';rank()">Topwater only</button>
+  </div>
+  <p class="small mute" x-show="f.mode==='pop'" x-cloak>Headlands and rock walls for pelagics, only when the swell rating is safe. Lead-up to the tide change and change of light score highest.</p>
   <div class="chips" role="group" aria-label="When">
     <template x-for="w in whenOpts"><button class="chip" :aria-pressed="f.when===w[0]" @click="f.when=w[0];rank()" x-text="w[1]"></button></template>
   </div>
-  <div class="chips" role="group" aria-label="Fishing type">
+  <div class="chips" role="group" aria-label="Fishing type" x-show="f.mode!=='pop'">
     <template x-for="(lbl,k) in TYPES"><button class="chip" :aria-pressed="f.types.includes(k)" @click="toggleType(k)" x-text="lbl"></button></template>
   </div>
   <div class="grid2" style="margin-bottom:8px">
@@ -151,13 +157,15 @@ a{color:var(--primary)}
         <p class="when" x-text="b.whenText"></p>
         <div class="tags">
           <span class="tag" x-text="b.tideText"></span>
+          <span class="tag" :class="b.tw && b.tw.level==='good'?'go':''" x-show="b.tw" x-text="b.tw && b.tw.text"></span>
           <template x-for="r in b.reasons"><span class="tag ok" x-text="r"></span></template>
           <span class="tag" :class="b.safety && b.safety.level==='no-go'?'nogo':'caut'" x-show="b.safety && b.safety.level!=='ok'" x-text="b.safety && b.safety.text"></span>
         </div>
       </div>
     </button>
   </template>
-  <div class="empty" x-show="hasData && !best.length" x-cloak>Nothing scores well for these filters. Try a wider time or more fishing types.</div>
+  <div class="empty" x-show="hasData && !best.length" x-cloak x-text="f.mode==='pop' && unsafeNote ? 'No safe popping windows right now. Try 3 or 7 days.' : 'Nothing scores well for these filters. Try a wider time or more fishing types.'"></div>
+  <p class="small" style="color:var(--bad)" x-show="unsafeNote" x-text="unsafeNote" x-cloak></p>
   <p class="small mute" x-show="closedNote" x-text="closedNote"></p>
 </section>
 
@@ -272,6 +280,15 @@ a{color:var(--primary)}
   <label class="f">Theme</label>
   <select x-model="theme" @change="setTheme()"><option value="">Follow phone</option><option value="light">Light</option><option value="dark">Dark</option></select>
 
+  <h2 class="sec">Technique sources</h2>
+  <p class="small mute">Technique tips are paraphrased from these guides, and the topics follow the Briggsy Sport Fishing channel (beach gutters, topwater vs sub-surface, canal drains, land-based popping).</p>
+  <ul class="small">
+    <li><a href="https://www.youtube.com/c/Briggsy/videos" target="_blank" rel="noopener">Briggsy Sport Fishing (YouTube)</a></li>
+    <li><a href="https://www.seabreeze.com.au/Articles/Fishing/Tailor-at-the-Beach-Gutters-Timing-and-Gear" target="_blank" rel="noopener">Seabreeze – Tailor at the beach</a> · <a href="https://www.seabreeze.com.au/Articles/Fishing/Surf-Whiting-Reading-Gutters-Rigging-Light" target="_blank" rel="noopener">Surf whiting</a> · <a href="https://www.seabreeze.com.au/Articles/Fishing/Reading-the-Beach-Where-the-Fish-Really-Sit" target="_blank" rel="noopener">Reading the beach</a></li>
+    <li><a href="https://www.seabreeze.com.au/Articles/Fishing/Kingfish-on-Stickbaits-Surface-Tactics" target="_blank" rel="noopener">Seabreeze – Kingfish on stickbaits</a> · <a href="https://hookedupmagazine.com.au/how-to-catch/topwater-kingfish/" target="_blank" rel="noopener">Hooked Up – Topwater kingfish</a> · <a href="https://daiwa.co.nz/blogs/news/daiwas-topwater-fishing-basics" target="_blank" rel="noopener">Daiwa – Topwater basics</a></li>
+    <li><a href="https://daiwafishing.com.au/blogs/news/how-to-catch-fish-on-surface-lures" target="_blank" rel="noopener">Daiwa – Surface lures</a></li>
+  </ul>
+
   <h2 class="sec">Data and rules</h2>
   <ul class="small">
     <li>Weather, swell, sea temperature and modelled sea level: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0, non-commercial).</li>
@@ -281,7 +298,7 @@ a{color:var(--primary)}
     <li>Stocked dams need a <a :href="LINKS.SIPS" target="_blank" rel="noopener">SIPS permit</a>. NSW needs a recreational fishing licence.</li>
     <li>Spot coordinates are approximate. Your saved catches stay on this phone only.</li>
   </ul>
-  <p class="small mute">Tideline v1.0 · rules checked <span x-text="RULES_DATE"></span></p>
+  <p class="small mute">Tideline v1.1 · rules checked <span x-text="RULES_DATE"></span></p>
 </section>
 </main>
 
@@ -323,6 +340,11 @@ a{color:var(--primary)}
 
     <h2 class="sec">Bait, lures and rig</h2>
     <div class="adv"><template x-for="a in sheet.advice"><div style="display:contents"><b x-text="a.k"></b><span x-text="a.v"></span></div></template></div>
+
+    <template x-if="sheet.guide.length"><div>
+      <h2 class="sec" x-text="sheet.spot.type==='rock'?'Land-based popping':sheet.spot.type==='beach'?'Reading the beach':'Fishing the drains'"></h2>
+      <div class="adv"><template x-for="a in sheet.guide"><div style="display:contents"><b x-text="a.k"></b><span x-text="a.v"></span></div></template></div>
+    </div></template>
 
     <h2 class="sec">Rules here (<span x-text="sheet.spot.state"></span>)</h2>
     <p x-html="sheet.rules"></p>
@@ -588,8 +610,8 @@ window.app = function () {
     tabs: [['best', 'Best', ICON.best], ['spots', 'Spots', ICON.spots], ['species', 'Species', ICON.species], ['log', 'Log', ICON.log], ['more', 'More', ICON.more]],
     whenOpts: [['24', 'Next 24 h'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['72', '3 days'], ['168', '7 days']],
     tab: 'best', busy: false, hasData: false, fetchedAt: 0, err: '', toast: '', pos: null, theme: '',
-    f: { when: '24', types: ['beach', 'rock', 'estuary', 'bay', 'offshore', 'dam'], sp: '', km: 0, min: 62 },
-    best: [], closedNote: '', spotList: [], speciesRows: [], tideCheck: [], hero: null, sheet: null, zoneStatus: 'Zones: not loaded yet',
+    f: { when: '24', types: ['beach', 'rock', 'estuary', 'bay', 'offshore', 'dam'], sp: '', km: 0, min: 62, mode: '' },
+    best: [], closedNote: '', unsafeNote: '', spotList: [], speciesRows: [], tideCheck: [], hero: null, sheet: null, zoneStatus: 'Zones: not loaded yet',
     log: [], learnRows: [], lf: { sp: 'flat', spot: '', cm: '', kept: '0', bait: '', notes: '', img: '' }, lfWarn: '',
     nowMonth: new Date().getMonth(), map: null, layers: null,
 
@@ -658,27 +680,33 @@ window.app = function () {
     },
     rank() {
       if (!this.hasData) return;
-      const [inWin] = this.timeRange(), out = [], closed = new Set();
+      const [inWin] = this.timeRange(), out = [], closed = new Set(); let unsafe = 0;
       for (const s of SPOTS) {
         const o = M.spot[s.id]; if (!o || !o.series || o.green) continue;
-        if (!this.f.types.includes(s.type)) continue;
+        if (this.f.mode === 'pop') { if (s.type !== 'rock') continue; } else if (!this.f.types.includes(s.type)) continue;
         const km = this.kmTo(s); if (this.f.km && km != null && km > this.f.km) continue;
         for (const spId in o.series) {
           if (this.f.sp && spId !== this.f.sp) continue;
+          if (this.f.mode === 'pop' && !POP_SP.includes(spId)) continue;
+          if (this.f.mode === 'top' && !SPM[spId].topwater) continue;
           const ser = o.series[spId].filter(p => inWin(p.t));
           if (ser.some(p => p.closed)) closed.add(SPM[spId].name + ' (' + s.state + ')');
           windows(ser, this.f.min).forEach(w => {
             const pk = w.peak, saf = safety(s, marAt(o, pk.t), wxAt(o, o.T.indexOf(pk.t)).ws);
-            if (saf && saf.level === 'no-go') return;
+            if (saf && saf.level === 'no-go') { unsafe++; return; }
+            if (this.f.mode === 'pop' && saf && saf.level !== 'ok') { unsafe++; return; }
+            const tw = twAt(s, o, spId, pk);
+            if (this.f.mode === 'top' && (!tw || tw.level === 'poor')) return;
             out.push({ key: s.id + spId + w.t0, spot: s, sp: SPM[spId], score: pk.score, km, safety: saf,
               whenText: winText(w, s.tz) + ' · best ' + fmtT(pk.t, s.tz),
-              tideText: pk.tide ? pk.tide.stage : TYPES[s.type], reasons: topReasons(pk.r) });
+              tideText: pk.tide ? pk.tide.stage : TYPES[s.type], reasons: topReasons(pk.r), tw });
           });
         }
       }
       out.sort((a, b) => b.score - a.score);
       // one card per spot+species, keep best
       const seen = new Set(); this.best = out.filter(b => { const k = b.spot.id + b.sp.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 30);
+      this.unsafeNote = unsafe ? unsafe + ' good-scoring window' + (unsafe > 1 ? 's were' : ' was') + ' left out because the swell rating is ' + (this.f.mode === 'pop' ? 'not safe for popping off the rocks.' : 'no-go.') : '';
       this.closedNote = closed.size ? 'Closed and hidden now: ' + [...new Set([...closed].map(x => x.replace(/ \(.*/, '')))].join(', ') + '.' : '';
     },
     renderSpots() {
@@ -739,7 +767,7 @@ window.app = function () {
       const ranked = s.sp.map(k => ({ id: k, name: SPM[k].name, peak: o && o.series && o.series[k] ? Math.max(...o.series[k].map(p => p.score)) : 0 })).sort((a, b) => b.peak - a.peak);
       const sp = spId || (ranked[0] && ranked[0].id);
       const closedList = o && o.series ? s.sp.filter(k => o.series[k] && o.series[k][0] && o.series[k][0].closed).map(k => SPM[k].name + ': ' + o.series[k][0].closed.note).join(' · ') : '';
-      const sh = { spot: s, sp, ranked, km: this.kmTo(s), green: o && o.green, closedList, chart: '', wins: [], factors: null, advice: [], rules: '', tides: [], tideSrc: '', safety: null };
+      const sh = { guide: [], spot: s, sp, ranked, km: this.kmTo(s), green: o && o.green, closedList, chart: '', wins: [], factors: null, advice: [], rules: '', tides: [], tideSrc: '', safety: null };
       if (o) {
         const i = Math.max(0, o.idx0); sh.safety = safety(s, marAt(o, o.T[i]), wxAt(o, i).ws);
         sh.chart = chartSVG(s, o, sp);
@@ -752,7 +780,19 @@ window.app = function () {
           const m = marAt(o, pk.t);
           sh.advice = advice(SPM[sp], { light: pk.r.f.light.k, dirty: pk.r.dirty, cloud: wxAt(o, o.T.indexOf(pk.t)).cloud });
           if (pk.r.dirty) sh.advice.unshift({ k: 'Water', v: 'Dirty after rain – use scent and bigger profiles' });
+          const tw = twAt(s, o, sp, pk);
+          if (tw) sh.advice.unshift({ k: tw.level === 'poor' ? 'Sub-surface' : 'Topwater', v: (tw.level === 'poor' ? 'Fish plastics, vibes or bait down deep – ' : 'Surface lures ' + tw.level + ' – ') + tw.why.join(', ') });
         } else sh.advice = advice(SPM[sp], {});
+        sh.guide = [];
+        if (s.type === 'beach') {
+          const lw = scoutLow(o.tides, Date.now(), s.lat, s.lon);
+          sh.guide.push({ k: 'Scout gutters', v: (lw ? fmtD(lw.t, s.tz) + ' ' + fmtT(lw.t, s.tz) + ' daylight low. ' : '') + BEACH_TIPS });
+          const st = spTide(SPM[sp], s);
+          if (st === 'high2') sh.guide.push({ k: 'Tide', v: 'Beach tailor: two hours either side of high. A low tide kills the bite except in deep gutters that never drain.' });
+          if (st === 'inhalf') sh.guide.push({ k: 'Tide', v: 'Surf whiting and dart: the bottom half of the incoming through to the top of the high. In winter, pick gutters that still hold water at low tide.' });
+        }
+        if (s.drain) sh.guide.push({ k: 'Drains', v: CANAL_TIPS });
+        if (s.type === 'rock' && s.sp.some(k => POP_SP.includes(k))) POP_TIPS.forEach(x => sh.guide.push({ k: x.k, v: x.v }));
         sh.tides = o.tides.filter(e => e.t > Date.now() - 2 * HOUR).slice(0, 12).map(e => ({ d: fmtD(e.t, s.tz), tm: fmtT(e.t, s.tz), type: e.type, h: e.h }));
         sh.tideSrc = o.tideSrc || '';
       } else sh.advice = advice(SPM[sp], {});
@@ -832,6 +872,11 @@ window.app = function () {
     sizeText, bagText, cap, scoreCol, tidePrefText
   };
 };
+function twAt(s, o, spId, pk) {
+  if (!pk || !pk.r) return null;
+  const i = o.T.indexOf(pk.t), wx = wxAt(o, i);
+  return topwaterCall(SPM[spId], s, { light: pk.r.f.light.k, cloud: wx.cloud, ws: wx.ws, sst: sstFor(s, o, i), tide: pk.tide, dirty: pk.r.dirty });
+}
 function topReasons(r) {
   if (!r) return [];
   return Object.keys(r.f).filter(k => r.w[k] && r.f[k].v >= 0.85).sort((a, b) => r.w[b] * r.f[b].v - r.w[a] * r.f[a].v).slice(0, 3).map(k => ({ season: 'In season', temp: 'Water ' + r.f.temp.k, light: r.f.light.k, pressure: r.f.pressure.k, tide: 'Good tide', wind: 'Light wind', moon: r.f.moon.k }[k]));

@@ -47,4 +47,18 @@ const sq = { type: 'Polygon', coordinates: [[[153,-27],[153.1,-27],[153.1,-27.1]
 ok(E.pointInGeom([153.05,-27.05], sq) && !E.pointInGeom([153.2,-27.05], sq), 'point-in-polygon');
 // 8. Pressure
 ok(E.pressureScore(1012, 1013, 1014).v === 1 && E.pressureScore(1020, 1018, 1012).v < 0.4, 'pressure: falling slowly best, post-front worst');
+// 9. New tide preferences (v1.1)
+const H0 = Date.UTC(2026, 11, 5, 0), ev2 = [{ t: H0, h: 0.4, type: 'L' }, { t: H0 + 6.2*3600000, h: 2.0, type: 'H' }, { t: H0 + 12.4*3600000, h: 0.4, type: 'L' }];
+const at = hrs => E.tideAt(ev2, H0 + hrs*3600000, 1.8);
+ok(E.tidePrefScore('high2', at(5)) === 1 && E.tidePrefScore('high2', at(7.5)) === 1, 'high2: within 2 h of high scores 1');
+ok(E.tidePrefScore('high2', at(0.5)) < 0.4, 'high2: near low scores low (' + E.tidePrefScore('high2', at(0.5)).toFixed(2) + ')');
+ok(E.tidePrefScore('inhalf', at(1.5)) > 0.75 && E.tidePrefScore('inhalf', at(10)) < 0.4, 'inhalf: bottom of incoming good, late run-out poor');
+ok(E.tidePrefScore('beforechange', at(5.5)) > 0.9 && E.tidePrefScore('beforechange', at(3)) < 0.4, 'beforechange: lead-up to change > mid-tide');
+ok(E.tidePrefScore('outlate', at(10.5)) === 1 && E.tidePrefScore('outlate', at(2)) < 0.3, 'outlate: late run-out 1, run-in low');
+// 10. Topwater call
+const tw = (c) => E.topwaterCall({ id: 'bream', topwater: true }, { type: 'estuary' }, c);
+ok(tw({ light: 'Dawn', cloud: 20, ws: 8, sst: 25, tide: at(10), dirty: false }).level === 'good', 'topwater good: dawn, warm, calm, falling late over flats');
+ok(tw({ light: 'Day', cloud: 10, ws: 28, sst: 17, tide: at(2), dirty: true }).level === 'poor', 'topwater poor: bright, windy, cold, dirty');
+ok(E.topwaterCall({ id: 'flat', topwater: false }, { type: 'estuary' }, {}) === null, 'no topwater call for flathead');
+ok(E.spTide({ tide: 'change', tideBy: { beach: 'high2' } }, { type: 'beach' }) === 'high2' && E.spTide({ tide: 'change', tideBy: { beach: 'high2' } }, { type: 'rock' }) === 'change', 'per-habitat tide preference');
 process.exit(fail ? 1 : 0);

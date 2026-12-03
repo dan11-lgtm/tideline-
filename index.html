@@ -125,10 +125,16 @@ a{color:var(--primary)}
   <div class="banner warn" x-show="!hasData" x-cloak>No forecast yet. Connect to the internet and tap refresh. Once loaded, the last forecast stays readable offline.</div>
   <div class="banner" x-show="hasData && ageHours()>12" x-cloak x-text="'Forecast is '+Math.round(ageHours())+' hours old – refresh when you have signal.'"></div>
 
+  <div class="chips" role="group" aria-label="Mode">
+    <button class="chip" :aria-pressed="f.mode===''" @click="f.mode='';rank()">All fishing</button>
+    <button class="chip" :aria-pressed="f.mode==='pop'" @click="f.mode='pop';rank()">Land-based popping</button>
+    <button class="chip" :aria-pressed="f.mode==='top'" @click="f.mode='top';rank()">Topwater only</button>
+  </div>
+  <p class="small mute" x-show="f.mode==='pop'" x-cloak>Headlands and rock walls for pelagics, only when the swell rating is safe. Lead-up to the tide change and change of light score highest.</p>
   <div class="chips" role="group" aria-label="When">
     <template x-for="w in whenOpts"><button class="chip" :aria-pressed="f.when===w[0]" @click="f.when=w[0];rank()" x-text="w[1]"></button></template>
   </div>
-  <div class="chips" role="group" aria-label="Fishing type">
+  <div class="chips" role="group" aria-label="Fishing type" x-show="f.mode!=='pop'">
     <template x-for="(lbl,k) in TYPES"><button class="chip" :aria-pressed="f.types.includes(k)" @click="toggleType(k)" x-text="lbl"></button></template>
   </div>
   <div class="grid2" style="margin-bottom:8px">
@@ -151,13 +157,15 @@ a{color:var(--primary)}
         <p class="when" x-text="b.whenText"></p>
         <div class="tags">
           <span class="tag" x-text="b.tideText"></span>
+          <span class="tag" :class="b.tw && b.tw.level==='good'?'go':''" x-show="b.tw" x-text="b.tw && b.tw.text"></span>
           <template x-for="r in b.reasons"><span class="tag ok" x-text="r"></span></template>
           <span class="tag" :class="b.safety && b.safety.level==='no-go'?'nogo':'caut'" x-show="b.safety && b.safety.level!=='ok'" x-text="b.safety && b.safety.text"></span>
         </div>
       </div>
     </button>
   </template>
-  <div class="empty" x-show="hasData && !best.length" x-cloak>Nothing scores well for these filters. Try a wider time or more fishing types.</div>
+  <div class="empty" x-show="hasData && !best.length" x-cloak x-text="f.mode==='pop' && unsafeNote ? 'No safe popping windows right now. Try 3 or 7 days.' : 'Nothing scores well for these filters. Try a wider time or more fishing types.'"></div>
+  <p class="small" style="color:var(--bad)" x-show="unsafeNote" x-text="unsafeNote" x-cloak></p>
   <p class="small mute" x-show="closedNote" x-text="closedNote"></p>
 </section>
 
@@ -272,6 +280,15 @@ a{color:var(--primary)}
   <label class="f">Theme</label>
   <select x-model="theme" @change="setTheme()"><option value="">Follow phone</option><option value="light">Light</option><option value="dark">Dark</option></select>
 
+  <h2 class="sec">Technique sources</h2>
+  <p class="small mute">Technique tips are paraphrased from these guides, and the topics follow the Briggsy Sport Fishing channel (beach gutters, topwater vs sub-surface, canal drains, land-based popping).</p>
+  <ul class="small">
+    <li><a href="https://www.youtube.com/c/Briggsy/videos" target="_blank" rel="noopener">Briggsy Sport Fishing (YouTube)</a></li>
+    <li><a href="https://www.seabreeze.com.au/Articles/Fishing/Tailor-at-the-Beach-Gutters-Timing-and-Gear" target="_blank" rel="noopener">Seabreeze – Tailor at the beach</a> · <a href="https://www.seabreeze.com.au/Articles/Fishing/Surf-Whiting-Reading-Gutters-Rigging-Light" target="_blank" rel="noopener">Surf whiting</a> · <a href="https://www.seabreeze.com.au/Articles/Fishing/Reading-the-Beach-Where-the-Fish-Really-Sit" target="_blank" rel="noopener">Reading the beach</a></li>
+    <li><a href="https://www.seabreeze.com.au/Articles/Fishing/Kingfish-on-Stickbaits-Surface-Tactics" target="_blank" rel="noopener">Seabreeze – Kingfish on stickbaits</a> · <a href="https://hookedupmagazine.com.au/how-to-catch/topwater-kingfish/" target="_blank" rel="noopener">Hooked Up – Topwater kingfish</a> · <a href="https://daiwa.co.nz/blogs/news/daiwas-topwater-fishing-basics" target="_blank" rel="noopener">Daiwa – Topwater basics</a></li>
+    <li><a href="https://daiwafishing.com.au/blogs/news/how-to-catch-fish-on-surface-lures" target="_blank" rel="noopener">Daiwa – Surface lures</a></li>
+  </ul>
+
   <h2 class="sec">Data and rules</h2>
   <ul class="small">
     <li>Weather, swell, sea temperature and modelled sea level: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0, non-commercial).</li>
@@ -281,7 +298,7 @@ a{color:var(--primary)}
     <li>Stocked dams need a <a :href="LINKS.SIPS" target="_blank" rel="noopener">SIPS permit</a>. NSW needs a recreational fishing licence.</li>
     <li>Spot coordinates are approximate. Your saved catches stay on this phone only.</li>
   </ul>
-  <p class="small mute">Tideline v1.0 · rules checked <span x-text="RULES_DATE"></span></p>
+  <p class="small mute">Tideline v1.1 · rules checked <span x-text="RULES_DATE"></span></p>
 </section>
 </main>
 
@@ -323,6 +340,11 @@ a{color:var(--primary)}
 
     <h2 class="sec">Bait, lures and rig</h2>
     <div class="adv"><template x-for="a in sheet.advice"><div style="display:contents"><b x-text="a.k"></b><span x-text="a.v"></span></div></template></div>
+
+    <template x-if="sheet.guide.length"><div>
+      <h2 class="sec" x-text="sheet.spot.type==='rock'?'Land-based popping':sheet.spot.type==='beach'?'Reading the beach':'Fishing the drains'"></h2>
+      <div class="adv"><template x-for="a in sheet.guide"><div style="display:contents"><b x-text="a.k"></b><span x-text="a.v"></span></div></template></div>
+    </div></template>
 
     <h2 class="sec">Rules here (<span x-text="sheet.spot.state"></span>)</h2>
     <p x-html="sheet.rules"></p>
@@ -375,22 +397,22 @@ const PORTS = {
 // light: dd = dawn/dusk, day, night. tide pref: in|out|high|low|change|flow|any.
 // dirty: score nudge in dirty water after rain (-1..1).
 const SPECIES = [
- { id: 'flat', name: 'Dusky flathead', hab: ['estuary','bay','beach'], season: [.8,.8,.7,.6,.5,.5,.6,.8,1,1,.9,.8], temp: [18,26], light: { dd: .9, day: .8, night: .3 }, tide: 'out', dirty: -.05,
+ { id: 'flat', topwater: false, name: 'Dusky flathead', hab: ['estuary','bay','beach'], season: [.8,.8,.7,.6,.5,.5,.6,.8,1,1,.9,.8], temp: [18,26], light: { dd: .9, day: .8, night: .3 }, tide: 'out', dirty: -.05,
    bait: ['live poddy mullet', 'whitebait', 'prawns', 'pilchard fillet'], lure: ['3–4" paddle-tail soft plastic', 'blade vibe', 'shallow hard-body'],
    rig: 'Running ball sinker to swivel, 60 cm 15 lb fluoro leader, 2/0–3/0 hook. Plastics on 1/8–1/4 oz jighead.',
    tip: 'Hop lures along drop-offs and drain mouths on the run-out; they sit facing the current.',
    qld: { min: 40, max: 75, bag: 5 }, nsw: { min: 36, max: 70, bag: 5 } },
- { id: 'bream', name: 'Yellowfin bream', hab: ['estuary','bay','rock','beach'], season: [.5,.5,.6,.8,.9,1,1,.9,.7,.6,.5,.5], temp: [16,24], light: { dd: 1, day: .6, night: .8 }, tide: 'in', dirty: 0,
+ { id: 'bream', topwater: true, name: 'Yellowfin bream', hab: ['estuary','bay','rock','beach'], season: [.5,.5,.6,.8,.9,1,1,.9,.7,.6,.5,.5], temp: [16,24], light: { dd: 1, day: .6, night: .8 }, tide: 'in', dirty: 0,
    bait: ['peeled prawn', 'yabbies', 'mullet gut', 'chicken breast with tuna oil', 'bread (berley)'], lure: ['2" grub plastic', 'small crankbait', 'surface popper (summer flats)'],
    rig: 'Lightly weighted, small ball sinker to the hook, 1/0 hook, 6–8 lb leader. Berley lightly.',
    tip: 'Winter spawning run gathers them on rock walls and bar entrances.',
    qld: { min: 25, bag: 30, note: 'Combined 30 with tarwhine and pikey bream' }, nsw: { min: 25, bag: 10, note: 'Combined with tarwhine' } },
- { id: 'whiting', name: 'Sand whiting', hab: ['estuary','bay','beach'], season: [1,1,.9,.7,.5,.3,.3,.4,.6,.8,1,1], temp: [21,28], light: { dd: .9, day: .8, night: .6 }, tide: 'in', dirty: -.2,
+ { id: 'whiting', topwater: true, tideBy: { beach: 'inhalf' }, name: 'Sand whiting', hab: ['estuary','bay','beach'], season: [1,1,.9,.7,.5,.3,.3,.4,.6,.8,1,1], temp: [21,28], light: { dd: .9, day: .8, night: .6 }, tide: 'in', dirty: -.2,
    bait: ['live bloodworms', 'yabbies', 'beach worms', 'soldier crabs'], lure: ['surface stickbait (popper) on the flats', 'small poppers'],
    rig: 'Long 1–1.5 m leader, small ball sinker, long-shank #4–#6 hook. Slow drag the bait.',
    tip: 'Fish the first of the run-in over sand flats and gutters; worms are king.',
    qld: { min: 23, bag: 30, note: 'Combined 30 with other whiting' }, nsw: { min: 27, bag: 20 } },
- { id: 'tailor', name: 'Tailor', hab: ['beach','rock','estuary'], season: [.3,.3,.4,.6,.8,1,1,1,.9,.6,.4,.3], temp: [17,22], light: { dd: 1, day: .5, night: .6 }, tide: 'change', dirty: -.1,
+ { id: 'tailor', topwater: true, tideBy: { beach: 'high2', rock: 'beforechange' }, pop: true, name: 'Tailor', hab: ['beach','rock','estuary'], season: [.3,.3,.4,.6,.8,1,1,1,.9,.6,.4,.3], temp: [17,22], light: { dd: 1, day: .5, night: .6 }, tide: 'change', dirty: -.1,
    bait: ['whole pilchard on gang hooks', 'garfish', 'strip baits'], lure: ['metal slugs 20–40 g', 'surface poppers', 'stickbaits'],
    rig: '3–4 linked 3/0 gang hooks, star or ball sinker, 30 lb wire-free leader.',
    tip: 'Dawn and dusk on gutters and points. The winter run peaks Jun–Aug.',
@@ -405,17 +427,17 @@ const SPECIES = [
    rig: 'Lightly weighted floater over berley, or paternoster offshore; 20–30 lb leader, 4/0–5/0 snelled.',
    tip: 'Bay reefs and wrecks at first light in winter; drift unweighted pillies down a berley trail.',
    qld: { min: 35, bag: 4, note: 'Only 1 over 70 cm; 8 per boat' }, nsw: { min: 30, bag: 10 } },
- { id: 'jack', name: 'Mangrove jack', hab: ['estuary'], season: [1,1,.9,.7,.4,.2,.1,.1,.3,.6,.9,1], temp: [24,30], light: { dd: 1, day: .45, night: .9 }, tide: 'high', dirty: .1,
+ { id: 'jack', topwater: true, name: 'Mangrove jack', hab: ['estuary'], season: [1,1,.9,.7,.4,.2,.1,.1,.3,.6,.9,1], temp: [24,30], light: { dd: 1, day: .45, night: .9 }, tide: 'high', dirty: .1,
    bait: ['live prawns', 'live mullet or herring', 'fresh mullet strips'], lure: ['4–5" paddle-tail', 'shallow-diving hard-body', 'surface walker at night'],
    rig: 'Short 40 lb leader straight to a 3/0–4/0 hook. Lock the drag; they bust you off on snags.',
    tip: 'Hot, humid, falling-pressure nights on the top of the tide around snags and bridges.',
    qld: { min: 35, bag: 5 }, nsw: { bag: 5, note: 'No size limit listed' } },
- { id: 'gt', name: 'Trevally (GT / big-eye)', hab: ['estuary','bay','rock','offshore'], season: [.9,.9,.9,.8,.6,.5,.4,.5,.6,.7,.8,.9], temp: [23,30], light: { dd: 1, day: .7, night: .5 }, tide: 'flow', dirty: 0,
+ { id: 'gt', topwater: true, tideBy: { rock: 'beforechange' }, pop: true, name: 'Trevally (GT / big-eye)', hab: ['estuary','bay','rock','offshore'], season: [.9,.9,.9,.8,.6,.5,.4,.5,.6,.7,.8,.9], temp: [23,30], light: { dd: 1, day: .7, night: .5 }, tide: 'flow', dirty: 0,
    bait: ['live mullet or herring', 'whole pilchards'], lure: ['stickbaits and poppers', 'metal slugs', 'paddle-tails burned fast'],
    rig: '30–50 lb leader, 4/0–6/0 hook or single-hook lures.',
    tip: 'Hunt bait schools on run-out bars and rock-wall corners where current pinches.',
    qld: { bag: 20, note: 'No size limit; combined 20 trevally' }, nsw: { bag: 10, note: 'Silver trevally 30 cm' } },
- { id: 'dart', name: 'Swallowtail dart', hab: ['beach'], season: [.6,.6,.7,.8,.8,.8,.7,.7,.7,.7,.7,.6], temp: [18,25], light: { dd: .9, day: .85, night: .3 }, tide: 'in', dirty: -.1,
+ { id: 'dart', tideBy: { beach: 'inhalf' }, name: 'Swallowtail dart', hab: ['beach'], season: [.6,.6,.7,.8,.8,.8,.7,.7,.7,.7,.7,.6], temp: [18,25], light: { dd: .9, day: .85, night: .3 }, tide: 'in', dirty: -.1,
    bait: ['pipis', 'beach worms', 'peeled prawns'], lure: ['small metal slugs', 'surf poppers with a fly teaser'],
    rig: 'Paternoster with 1/0 hooks and a small star sinker; fish the gutters.',
    tip: 'Gutters and holes on the run-in; a good backup when tailor are quiet.',
@@ -430,7 +452,7 @@ const SPECIES = [
    rig: 'Running sinker or paternoster, 20 lb leader, 3/0–4/0 hook.',
    tip: 'Moreton Bay ledges and patchy reef in the evening.',
    qld: { min: 30, bag: 10 }, nsw: { note: 'Not listed – general rules', v: false } },
- { id: 'spotty', name: 'Spotted mackerel', hab: ['bay','offshore'], season: [.7,.8,.9,1,.8,.4,.2,.1,.1,.2,.4,.6], temp: [22,27], light: { dd: 1, day: .75, night: .1 }, tide: 'flow', dirty: -.2,
+ { id: 'spotty', topwater: true, tideBy: { rock: 'beforechange' }, pop: true, name: 'Spotted mackerel', hab: ['bay','offshore'], season: [.7,.8,.9,1,.8,.4,.2,.1,.1,.2,.4,.6], temp: [22,27], light: { dd: 1, day: .75, night: .1 }, tide: 'flow', dirty: -.2,
    bait: ['whole pilchard on ganged hooks', 'live bait'], lure: ['20–40 g metal slugs', 'spoons', 'high-speed spin'],
    rig: 'Short 4–6" light wire or 40 lb leader; ganged hooks for pillies.',
    tip: 'Chase surface bust-ups (birds working) in the bay and off the beaches Feb–May.',
@@ -451,7 +473,7 @@ const SPECIES = [
    rig: '60–80 lb leader, 7/0–8/0 circle hook.',
    tip: 'Bay wrecks and beacons; follow rays and turtles.',
    qld: { min: 75, bag: 2 }, nsw: { bag: 5, note: 'No size limit listed' } },
- { id: 'king', name: 'Yellowtail kingfish', hab: ['offshore','rock'], season: [.4,.4,.5,.6,.8,.9,.9,.8,.7,.6,.5,.4], temp: [17,22], light: { dd: 1, day: .75, night: .2 }, tide: 'flow', dirty: 0,
+ { id: 'king', topwater: true, tideBy: { rock: 'beforechange' }, pop: true, name: 'Yellowtail kingfish', hab: ['offshore','rock'], season: [.4,.4,.5,.6,.8,.9,.9,.8,.7,.6,.5,.4], temp: [17,22], light: { dd: 1, day: .75, night: .2 }, tide: 'flow', dirty: 0,
    bait: ['live yakka or slimy mackerel', 'whole squid'], lure: ['knife jigs', 'stickbaits'],
    rig: '50–80 lb leader, 6/0–7/0 hook. Heavy drag near reef.',
    tip: 'Pinnacles and headlands with current; cooler water years are best.',
@@ -488,7 +510,7 @@ const SPECIES = [
    tip: 'Rare in SEQ outside stocked waters. East-coast closed season 1 Nov – 31 Jan (no catch and release either).',
    closures: [{ state: 'QLD', from: '11-01', to: '01-31', note: 'Barramundi east-coast closed season – do not target' }],
    qld: { min: 58, max: 120, bag: 5 }, nsw: { note: 'Not listed – general rules', v: false } },
- { id: 'bass', name: 'Australian bass', hab: ['dam','estuary'], season: [.9,.9,.8,.7,.5,.3,.3,.5,.8,1,1,.9], temp: [18,26], light: { dd: 1, day: .55, night: .7 }, tide: 'any', dirty: .05,
+ { id: 'bass', topwater: true, name: 'Australian bass', hab: ['dam','estuary'], season: [.9,.9,.8,.7,.5,.3,.3,.5,.8,1,1,.9], temp: [18,26], light: { dd: 1, day: .55, night: .7 }, tide: 'any', dirty: .05,
    bait: ['live shrimp', 'crickets', 'small yabbies'], lure: ['spinnerbaits', 'lipless crankbaits', 'surface poppers at dawn', 'soft plastics on the drop'],
    rig: '8–12 lb leader; lures most of the time. Dams need a SIPS permit.',
    tip: 'Schooled fish on the sounder in winter; surface lures on summer evenings.',
@@ -499,12 +521,12 @@ const SPECIES = [
    rig: 'Running sinker to the hook or lures around timber; SIPS permit required.',
    tip: 'Standing timber and points; good after warm rain.',
    qld: { min: 30, bag: 5, v: false, note: 'Check freshwater limits page' }, nsw: { note: 'n/a' } },
- { id: 'toga', name: 'Saratoga', hab: ['dam'], season: [.9,.9,.8,.6,.4,.2,.2,.3,.6,.8,.9,.9], temp: [22,30], light: { dd: 1, day: .6, night: .3 }, tide: 'any', dirty: -.1,
+ { id: 'toga', topwater: true, name: 'Saratoga', hab: ['dam'], season: [.9,.9,.8,.6,.4,.2,.2,.3,.6,.8,.9,.9], temp: [22,30], light: { dd: 1, day: .6, night: .3 }, tide: 'any', dirty: -.1,
    bait: ['live shrimp', 'insects'], lure: ['surface walkers', 'poppers', 'small hard-bodies under overhanging cover'],
    rig: '15–20 lb leader; hard bony mouth so keep hooks sharp. Catch and release recommended.',
    tip: 'Borumba is the SEQ stronghold; surface lures early on still summer mornings.',
    qld: { note: 'Check freshwater limits page', v: false }, nsw: { note: 'n/a' } },
- { id: 'tuna', name: 'Mac & longtail tuna', hab: ['bay','offshore','rock'], season: [.7,.8,.9,1,1,.8,.6,.5,.4,.4,.5,.6], temp: [21,27], light: { dd: .9, day: .85, night: .1 }, tide: 'flow', dirty: -.2,
+ { id: 'tuna', topwater: true, tideBy: { rock: 'beforechange' }, pop: true, name: 'Mac & longtail tuna', hab: ['bay','offshore','rock'], season: [.7,.8,.9,1,1,.8,.6,.5,.4,.4,.5,.6], temp: [21,27], light: { dd: .9, day: .85, night: .1 }, tide: 'flow', dirty: -.2,
    bait: ['live pilchards'], lure: ['metal slugs matched to bait size', 'stickbaits', 'soft plastic jerk-shads'],
    rig: '30–40 lb leader; fast retrieve through surface schools.',
    tip: 'Watch for birds over bait balls in the bay and off headlands; approach upwind and drift in.',
@@ -516,9 +538,9 @@ const SPECIES = [
 // zone: 'green' = known no-take zone (left out); 'check' = near zones, verify on the map
 const SPOTS = [
  // ---- Cooloola / Noosa ----
- { id: 'inskip', name: 'Inskip Point', state: 'QLD', type: 'beach', lat: -25.815, lon: 153.063, tide: 'change', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1, approx: true }, sp: ['tailor','whiting','flat','dart','jew','gt'], note: 'Point and channel edges; strong current. Great Sandy Marine Park – check zones.', zone: 'check' },
- { id: 'rainbow', name: 'Rainbow Beach – Double Island Pt', state: 'QLD', type: 'beach', lat: -25.92, lon: 153.12, tide: 'in', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Read the gutters on low tide, fish them on the run-in. 4WD access.' },
- { id: 'teewah', name: 'Teewah Beach (Noosa North Shore)', state: 'QLD', type: 'beach', lat: -26.25, lon: 153.07, tide: 'in', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Long surf beach with deep gutters; winter tailor.' },
+ { id: 'inskip', name: 'Inskip Point', state: 'QLD', type: 'beach', lat: -25.815, lon: 153.063, tide: 'any', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1, approx: true }, sp: ['tailor','whiting','flat','dart','jew','gt'], note: 'Point and channel edges; strong current. Great Sandy Marine Park – check zones.', zone: 'check' },
+ { id: 'rainbow', name: 'Rainbow Beach – Double Island Pt', state: 'QLD', type: 'beach', lat: -25.92, lon: 153.12, tide: 'any', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Read the gutters on low tide, fish them on the run-in. 4WD access.' },
+ { id: 'teewah', name: 'Teewah Beach (Noosa North Shore)', state: 'QLD', type: 'beach', lat: -26.25, lon: 153.07, tide: 'any', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Long surf beach with deep gutters; winter tailor.' },
  { id: 'noosariv', name: 'Noosa River mouth', state: 'QLD', type: 'estuary', lat: -26.383, lon: 153.075, tide: 'out', tp: { port: 'MOOL', hw: 6, lw: 13, ratio: 0.79 }, sp: ['flat','bream','whiting','gt','jew','jack'], note: 'Sand flats, drop-offs and the river bends upstream.' },
  { id: 'noosahead', name: 'Noosa headland rocks', state: 'QLD', type: 'rock', lat: -26.381, lon: 153.105, tide: 'change', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','bream','gt','tuna','luderick'], note: 'Exposed rock ledges – swell-sensitive.' },
  // ---- Sunshine Coast ----
@@ -528,29 +550,29 @@ const SPOTS = [
  { id: 'calbar', name: 'Caloundra bar – Pumicestone Passage', state: 'QLD', type: 'estuary', lat: -26.8, lon: 153.14, tide: 'out', tp: { port: 'MOOL', hw: 30, lw: 40, ratio: 0.85, approx: true }, sp: ['flat','whiting','bream','gt','jew'], note: 'Sand flats and channels; flathead on the drop-offs.' },
  { id: 'widecal', name: 'Wide Caloundra reefs', state: 'QLD', type: 'offshore', lat: -26.86, lon: 153.33, tide: 'flow', tp: { port: 'MOOL', hw: 0, lw: 0, ratio: 1 }, sp: ['snapper','pearl','tera','king','spanish','cobia'], note: 'Approximate area – use your own marks. Boat only.' },
  // ---- Bribie / Moreton Bay north ----
- { id: 'woorim', name: 'Woorim – Bribie ocean beach', state: 'QLD', type: 'beach', lat: -27.07, lon: 153.205, tide: 'in', tp: { port: 'BB', hw: -22, lw: -34, ratio: 0.79 }, sp: ['tailor','whiting','dart','jew','flat'], note: 'Gutters along the surf beach; north end is 4WD access.' },
+ { id: 'woorim', name: 'Woorim – Bribie ocean beach', state: 'QLD', type: 'beach', lat: -27.07, lon: 153.205, tide: 'any', tp: { port: 'BB', hw: -22, lw: -34, ratio: 0.79 }, sp: ['tailor','whiting','dart','jew','flat'], note: 'Gutters along the surf beach; north end is 4WD access.' },
  { id: 'toorbul', name: 'Pumicestone Passage – Toorbul', state: 'QLD', type: 'estuary', lat: -27.03, lon: 153.1, tide: 'out', tp: { port: 'BB', hw: 30, lw: 20, ratio: 0.90 }, sp: ['flat','whiting','bream','jack','mud'], note: 'Weed beds and channels; mud crabs in the creeks.' },
  { id: 'bongaree', name: 'Bongaree jetty', state: 'QLD', type: 'bay', lat: -27.083, lon: 153.158, tide: 'flow', tp: { port: 'BB', hw: 0, lw: -15, ratio: 0.86 }, sp: ['bream','flat','tailor','jew','sand'], note: 'Jetty and channel; strong tidal flow.' },
  { id: 'scarb', name: 'Scarborough reef & harbour', state: 'QLD', type: 'bay', lat: -27.2, lon: 153.11, tide: 'flow', tp: { port: 'BB', hw: -7, lw: -7, ratio: 0.95 }, sp: ['snapper','sweetlip','bream','schoolie','sand'], note: 'Shallow reef off the point. Some reef nearby is green zone – check the map.', zone: 'check' },
  { id: 'redjetty', name: 'Redcliffe jetty', state: 'QLD', type: 'bay', lat: -27.229, lon: 153.118, tide: 'flow', tp: { port: 'BB', hw: 0, lw: 0, ratio: 0.96 }, sp: ['bream','whiting','schoolie','flat','sweetlip'], note: 'Land-based jetty; berley helps.' },
- { id: 'deepbend', name: 'Pine River – Deepwater Bend', state: 'QLD', type: 'estuary', lat: -27.3, lon: 153.04, tide: 'out', tp: { port: 'BB', hw: 13, lw: 41, ratio: 0.98 }, sp: ['flat','bream','threadie','jack','mud'], note: 'Deep bend and mangrove edges.' },
+ { id: 'deepbend', shallow: false, name: 'Pine River – Deepwater Bend', state: 'QLD', type: 'estuary', lat: -27.3, lon: 153.04, tide: 'out', tp: { port: 'BB', hw: 13, lw: 41, ratio: 0.98 }, sp: ['flat','bream','threadie','jack','mud'], note: 'Deep bend and mangrove edges.' },
  { id: 'shorny', name: 'Shorncliffe pier – Cabbage Tree Ck', state: 'QLD', type: 'bay', lat: -27.329, lon: 153.087, tide: 'in', tp: { port: 'BB', hw: -6, lw: -6, ratio: 0.99 }, sp: ['bream','whiting','flat','sand'], note: 'Pier and creek mouth.' },
- { id: 'brisriv', name: 'Brisbane River mouth – Boat Passage', state: 'QLD', type: 'estuary', lat: -27.38, lon: 153.17, tide: 'out', tp: { port: 'BB', hw: 0, lw: 0, ratio: 1 }, sp: ['threadie','jew','flat','bream','jack'], note: 'Threadfin and jew country; rock walls and drop-offs.' },
+ { id: 'brisriv', shallow: false, name: 'Brisbane River mouth – Boat Passage', state: 'QLD', type: 'estuary', lat: -27.38, lon: 153.17, tide: 'out', tp: { port: 'BB', hw: 0, lw: 0, ratio: 1 }, sp: ['threadie','jew','flat','bream','jack'], note: 'Threadfin and jew country; rock walls and drop-offs.' },
  // ---- Moreton Bay south / Redlands ----
  { id: 'manly', name: 'Manly harbour walls', state: 'QLD', type: 'bay', lat: -27.455, lon: 153.19, tide: 'flow', tp: { port: 'BB', hw: 2, lw: 7, ratio: 1.03 }, sp: ['bream','flat','sand','snapper'], note: 'Harbour walls and channel; land-based.' },
  { id: 'wellpt', name: 'Wellington Point – King Island', state: 'QLD', type: 'bay', lat: -27.47, lon: 153.245, tide: 'in', tp: { port: 'BB', hw: -6, lw: -3, ratio: 1.04 }, sp: ['whiting','flat','bream','sand'], note: 'Sand bar and weed flats; walk the bar on low.' },
  { id: 'cleveland', name: 'Cleveland Point', state: 'QLD', type: 'bay', lat: -27.523, lon: 153.29, tide: 'flow', tp: { port: 'BB', hw: 13, lw: 16, ratio: 1.02 }, sp: ['bream','flat','whiting','snapper','sand','schoolie'], note: 'Point ledges and channel edges.' },
- { id: 'rabybay', name: 'Raby Bay canals', state: 'QLD', type: 'estuary', lat: -27.51, lon: 153.27, tide: 'high', tp: { port: 'BB', hw: 1, lw: 1, ratio: 1.05 }, sp: ['bream','jack','flat','gt'], note: 'Canal pontoons and walls; jacks at night in summer.' },
+ { id: 'rabybay', name: 'Raby Bay canals', state: 'QLD', type: 'estuary', lat: -27.51, lon: 153.27, tide: 'outlate', drain: true, tp: { port: 'BB', hw: 1, lw: 1, ratio: 1.05 }, sp: ['bream','jack','flat','gt'], note: 'Canal pontoons, walls and stormwater drains. Flathead sit at drain mouths on the late run-out; jacks at night in summer.' },
  { id: 'vicpt', name: 'Victoria Point – Coochiemudlo', state: 'QLD', type: 'bay', lat: -27.585, lon: 153.30, tide: 'in', tp: { port: 'BB', hw: 14, lw: 18, ratio: 1.04 }, sp: ['whiting','flat','bream','sand'], note: 'Flats and channel drop-offs.' },
- { id: 'logan', name: 'Logan River mouth', state: 'QLD', type: 'estuary', lat: -27.70, lon: 153.34, tide: 'out', tp: { port: 'BB', hw: 40, lw: 55, ratio: 0.96 }, sp: ['threadie','flat','jack','mud','bream','jew'], note: 'Mangrove drains and the river bends.' },
+ { id: 'logan', shallow: false, name: 'Logan River mouth', state: 'QLD', type: 'estuary', lat: -27.70, lon: 153.34, tide: 'out', tp: { port: 'BB', hw: 40, lw: 55, ratio: 0.96 }, sp: ['threadie','flat','jack','mud','bream','jew'], note: 'Mangrove drains and the river bends.' },
  { id: 'amity', name: 'Amity Point', state: 'QLD', type: 'bay', lat: -27.40, lon: 153.44, tide: 'flow', tp: { port: 'BB', hw: -40, lw: -54, ratio: 0.82 }, sp: ['bream','flat','tailor','jew','gt'], note: 'Fast water and deep edges. Zones nearby – check the map.', zone: 'check' },
  { id: 'lookout', name: 'Point Lookout headland', state: 'QLD', type: 'rock', lat: -27.432, lon: 153.545, tide: 'change', tp: { port: 'BB', hw: -90, lw: -90, ratio: 0.73 }, sp: ['tailor','bream','tuna','gt','snapper','luderick'], note: 'Exposed rocks and green zones nearby – check both.', zone: 'check' },
- { id: 'straddie', name: 'Main Beach – North Stradbroke', state: 'QLD', type: 'beach', lat: -27.50, lon: 153.52, tide: 'in', tp: { port: 'BB', hw: -90, lw: -90, ratio: 0.73 }, sp: ['tailor','dart','whiting','jew'], note: 'Long surf beach; 4WD permit needed.' },
- { id: 'jumpinpin', name: 'Jumpinpin – Kalinga Bank', state: 'QLD', type: 'estuary', lat: -27.74, lon: 153.43, tide: 'out', tp: { port: 'BB', hw: -34, lw: -47, ratio: 0.68 }, sp: ['flat','whiting','bream','tailor','gt','jew'], note: 'Boat access; dangerous bar.' },
+ { id: 'straddie', name: 'Main Beach – North Stradbroke', state: 'QLD', type: 'beach', lat: -27.50, lon: 153.52, tide: 'any', tp: { port: 'BB', hw: -90, lw: -90, ratio: 0.73 }, sp: ['tailor','dart','whiting','jew'], note: 'Long surf beach; 4WD permit needed.' },
+ { id: 'jumpinpin', shallow: false, name: 'Jumpinpin – Kalinga Bank', state: 'QLD', type: 'estuary', lat: -27.74, lon: 153.43, tide: 'out', tp: { port: 'BB', hw: -34, lw: -47, ratio: 0.68 }, sp: ['flat','whiting','bream','tailor','gt','jew'], note: 'Boat access; dangerous bar.' },
  { id: 'jacobs', name: 'Jacobs Well – Tipplers', state: 'QLD', type: 'estuary', lat: -27.78, lon: 153.39, tide: 'out', tp: { port: 'BB', hw: 28, lw: 18, ratio: 0.78 }, sp: ['flat','whiting','bream','mud','sand'], note: 'Broadwater channels and weed flats.' },
  { id: 'flinders', name: 'Flinders Reef', state: 'QLD', type: 'offshore', lat: -26.98, lon: 153.485, tide: 'flow', tp: { port: 'MOOL', hw: 0, lw: 0, ratio: 1 }, sp: ['snapper','tuna','spanish'], note: 'Marine national park (green) zone – no fishing.', zone: 'green' },
  // ---- Gold Coast ----
- { id: 'southstrad', name: 'South Stradbroke ocean beach', state: 'QLD', type: 'beach', lat: -27.86, lon: 153.43, tide: 'in', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Boat or ferry access; quiet gutters.' },
+ { id: 'southstrad', name: 'South Stradbroke ocean beach', state: 'QLD', type: 'beach', lat: -27.86, lon: 153.43, tide: 'any', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Boat or ferry access; quiet gutters.' },
  { id: 'seaway', name: 'Gold Coast Seaway walls', state: 'QLD', type: 'rock', lat: -27.94, lon: 153.43, tide: 'change', tp: { port: 'GCS', hw: 0, lw: 0, ratio: 1 }, sp: ['jew','gt','tailor','bream','luderick','flat'], note: 'Rock walls; jew on the night change. Strong current.' },
  { id: 'runaway', name: 'Broadwater – Runaway Bay', state: 'QLD', type: 'estuary', lat: -27.91, lon: 153.405, tide: 'out', tp: { port: 'GCS', hw: 31, lw: 52, ratio: 0.86 }, sp: ['flat','whiting','bream','jack','sand'], note: 'Flats and channel drop-offs.' },
  { id: 'nerang', name: 'Nerang River – Isle of Capri', state: 'QLD', type: 'estuary', lat: -28.00, lon: 153.42, tide: 'high', tp: { port: 'GCS', hw: 41, lw: 56, ratio: 0.85 }, sp: ['jack','flat','bream','gt','jew'], note: 'Canals and bridges; jacks at night.' },
@@ -558,12 +580,17 @@ const SPOTS = [
  { id: 'burleigh', name: 'Burleigh headland', state: 'QLD', type: 'rock', lat: -28.09, lon: 153.457, tide: 'change', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['tailor','bream','gt','tuna','luderick'], note: 'Rocks and surf break; swell-sensitive.' },
  { id: 'palmreef', name: 'Palm Beach reef', state: 'QLD', type: 'offshore', lat: -28.12, lon: 153.50, tide: 'flow', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['snapper','spotty','spanish','cobia','tuna','sweetlip'], note: 'Approximate area; inshore reef 1–2 km off the beach.' },
  { id: 'snapperrocks', name: 'Snapper Rocks – Point Danger', state: 'QLD', type: 'rock', lat: -28.164, lon: 153.55, tide: 'change', tp: { port: 'GCS', hw: -26, lw: -15, ratio: 1.10 }, sp: ['tailor','bream','gt','tuna','spotty','luderick'], note: 'Headland ledges; check swell and wind.' },
+ // ---- Canal & drain flathead ----
+ { id: 'pelican', name: 'Pelican Waters canals', state: 'QLD', type: 'estuary', lat: -26.83, lon: 153.10, tide: 'outlate', drain: true, tp: { port: 'MOOL', hw: 30, lw: 40, ratio: 0.85, approx: true }, sp: ['flat','bream','whiting','jack'], note: 'Canal drains and corners off Pumicestone Passage. Hop plastics at drain mouths as they empty.' },
+ { id: 'mooloocanal', name: 'Mooloolaba canals (Minyama)', state: 'QLD', type: 'estuary', lat: -26.69, lon: 153.115, tide: 'outlate', drain: true, tp: { port: 'MOOL', hw: 10, lw: 15, ratio: 0.95, approx: true }, sp: ['flat','bream','jack','gt'], note: 'Canal drains, pontoons and bridges.' },
+ { id: 'sovereign', name: 'Sovereign Islands canals', state: 'QLD', type: 'estuary', lat: -27.88, lon: 153.405, tide: 'outlate', drain: true, tp: { port: 'GCS', hw: 31, lw: 52, ratio: 0.86, approx: true }, sp: ['flat','bream','jack','whiting'], note: 'Canal mouths onto the Broadwater; flathead on drain run-off.' },
+ { id: 'broadbeachw', name: 'Broadbeach Waters canals', state: 'QLD', type: 'estuary', lat: -28.03, lon: 153.415, tide: 'outlate', drain: true, tp: { port: 'GCS', hw: 41, lw: 56, ratio: 0.85, approx: true }, sp: ['flat','bream','jack','gt'], note: 'Nerang canal system; drains, bridges and pontoons.' },
  // ---- Northern NSW ----
  { id: 'tweed', name: 'Tweed River walls', state: 'NSW', type: 'rock', lat: -28.17, lon: 153.555, tide: 'change', tp: { port: 'GCS', hw: -4, lw: 0, ratio: 0.89 }, sp: ['jew','bream','tailor','gt','luderick','flat'], note: 'Breakwalls; jew on night changes.' },
  { id: 'fingal', name: 'Fingal Head', state: 'NSW', type: 'rock', lat: -28.20, lon: 153.573, tide: 'change', tp: { port: 'GCS', hw: 10, lw: 10, ratio: 0.92, approx: true }, sp: ['tailor','bream','luderick','gt','tuna'], note: 'Basalt headland; dangerous in big swell.' },
- { id: 'kingscliff', name: 'Kingscliff beach', state: 'NSW', type: 'beach', lat: -28.26, lon: 153.58, tide: 'in', tp: { port: 'GCS', hw: 10, lw: 10, ratio: 0.92 }, sp: ['whiting','dart','tailor','bream','jew'], note: 'Beach gutters and Cudgen Creek mouth.' },
+ { id: 'kingscliff', name: 'Kingscliff beach', state: 'NSW', type: 'beach', lat: -28.26, lon: 153.58, tide: 'any', tp: { port: 'GCS', hw: 10, lw: 10, ratio: 0.92 }, sp: ['whiting','dart','tailor','bream','jew'], note: 'Beach gutters and Cudgen Creek mouth.' },
  { id: 'brunswick', name: 'Brunswick Heads walls', state: 'NSW', type: 'rock', lat: -28.54, lon: 153.56, tide: 'change', tp: { port: 'GCS', hw: 6, lw: 6, ratio: 0.99 }, sp: ['bream','jew','flat','tailor','luderick'], note: 'Cape Byron Marine Park – check zones.', zone: 'check' },
- { id: 'lennox', name: 'Seven Mile Beach – Lennox Head', state: 'NSW', type: 'beach', lat: -28.76, lon: 153.596, tide: 'in', tp: { port: 'GCS', hw: 5, lw: 5, ratio: 0.92, approx: true }, sp: ['tailor','dart','whiting','jew'], note: 'Long beach with good gutters; 4WD permit.' },
+ { id: 'lennox', name: 'Seven Mile Beach – Lennox Head', state: 'NSW', type: 'beach', lat: -28.76, lon: 153.596, tide: 'any', tp: { port: 'GCS', hw: 5, lw: 5, ratio: 0.92, approx: true }, sp: ['tailor','dart','whiting','jew'], note: 'Long beach with good gutters; 4WD permit.' },
  { id: 'ballina', name: 'Ballina – Richmond River walls', state: 'NSW', type: 'rock', lat: -28.875, lon: 153.59, tide: 'change', tp: { port: 'GCS', hw: 5, lw: 5, ratio: 0.92 }, sp: ['jew','bream','flat','tailor','luderick','gt'], note: 'Breakwalls. Ballina Shire is a declared rock-fishing lifejacket area.', lifejacket: true },
  { id: 'evans', name: 'Evans Head – Evans River', state: 'NSW', type: 'estuary', lat: -29.11, lon: 153.43, tide: 'out', tp: { port: 'OCN' }, sp: ['flat','bream','whiting','jew','mud'], note: 'River and walls. Richmond Valley is a declared lifejacket area for rock fishing.', lifejacket: true },
  { id: 'yamba', name: 'Yamba breakwall – Clarence mouth', state: 'NSW', type: 'rock', lat: -29.43, lon: 153.36, tide: 'change', tp: { port: 'OCN' }, sp: ['jew','bream','tailor','luderick','flat'], note: 'Big river mouth; jew country.' },
@@ -572,7 +599,7 @@ const SPOTS = [
  { id: 'coffs', name: 'Coffs Harbour jetty & breakwall', state: 'NSW', type: 'rock', lat: -30.305, lon: 153.145, tide: 'change', tp: { port: 'OCN' }, sp: ['bream','tailor','jew','tuna','luderick','spotty'], note: 'Solitary Islands Marine Park – check zones.', zone: 'check' },
  { id: 'nambucca', name: 'Nambucca Heads breakwall', state: 'NSW', type: 'rock', lat: -30.645, lon: 153.01, tide: 'change', tp: { port: 'OCN' }, sp: ['bream','jew','flat','luderick','tailor'], note: 'River entrance walls.' },
  { id: 'swr', name: 'South West Rocks – Trial Bay', state: 'NSW', type: 'rock', lat: -30.88, lon: 153.07, tide: 'change', tp: { port: 'OCN' }, sp: ['snapper','tailor','bream','king','tuna','luderick'], note: 'Breakwall and headlands; Fish Rock offshore.' },
- { id: 'crescent', name: 'Crescent Head – Killick Creek', state: 'NSW', type: 'beach', lat: -31.19, lon: 152.98, tide: 'in', tp: { port: 'OCN' }, sp: ['whiting','dart','tailor','bream','flat'], note: 'Beach and creek mouth.' },
+ { id: 'crescent', name: 'Crescent Head – Killick Creek', state: 'NSW', type: 'beach', lat: -31.19, lon: 152.98, tide: 'any', tp: { port: 'OCN' }, sp: ['whiting','dart','tailor','bream','flat'], note: 'Beach and creek mouth.' },
  { id: 'plomer', name: 'Point Plomer', state: 'NSW', type: 'rock', lat: -31.30, lon: 152.99, tide: 'change', tp: { port: 'OCN' }, sp: ['tailor','bream','luderick','jew','snapper'], note: 'Rock platforms; Goolawah area. Southern end of coverage.' },
  // ---- Stocked dams (SIPS permit) ----
  { id: 'somerset', name: 'Somerset Dam', state: 'QLD', type: 'dam', lat: -27.05, lon: 152.58, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Big schools of bass in winter.', sips: true },
@@ -583,6 +610,17 @@ const SPOTS = [
  { id: 'maroon', name: 'Maroon Dam', state: 'QLD', type: 'dam', lat: -28.17, lon: 152.64, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit.', sips: true },
  { id: 'hinze', name: 'Hinze Dam', state: 'QLD', type: 'dam', lat: -28.05, lon: 153.28, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Electric or paddle only.', sips: true }
 ];
+// Land-based popping (rock spots, pelagics). Paraphrased from published how-to guides (see More → Sources).
+const POP_TIPS = [
+  { k: 'When', v: 'Lead-up to the tide change and the change of light, with the tide running.' },
+  { k: 'Where', v: 'Current lines and the down-current lee of the point, where bait bunches up. Watch for birds, bait and upwellings.' },
+  { k: 'Lures', v: '120–160 mm stickbaits (30–60 g) cover most headland work; poppers to call fish up. Pause between sweeps – many hits come on the stop.' },
+  { k: 'Rough or high', v: 'Use sinking stickbaits when the sea is rough or you stand well above the water.' },
+  { k: 'Gear', v: '9–10 ft land-based rod, PE5–8 braid, 80–100 lb leader for rock abrasion. Lifejacket and cleats every time.' }
+];
+const BEACH_TIPS = 'Read the beach at low tide from the dune: gutters show as darker, calmer water between whiter banks. Fish them as the tide builds.';
+const CANAL_TIPS = 'Drains and canal corners fire as they empty on the second half of the run-out. Hop a 3–4" plastic or blade right at the outflow.';
+const POP_SP = SPECIES.filter(s => s.pop).map(s => s.id);
 const TYPES = { beach: 'Beach', rock: 'Rock', estuary: 'Estuary', bay: 'Bay & jetty', offshore: 'Offshore', dam: 'Dam' };
 /*DATA END*/
 
@@ -702,7 +740,7 @@ function tideAt(ev, t, spring) {
   if (frac < 0.12) stage = rising ? 'Low slack' : 'High slack';
   else if (frac > 0.88) stage = rising ? 'Top of the tide' : 'Bottom of the tide';
   else stage = (rising ? 'Run-in' : 'Run-out') + (frac < 0.4 ? ' (early)' : frac > 0.65 ? ' (late)' : ' (peak flow)');
-  return { h, frac, rising, range, strength, stage, flow: Math.sin(Math.PI * frac), prev: a, next: b };
+  return { h, frac, rising, range, strength, stage, flow: Math.sin(Math.PI * frac), prev: a, next: b, prevGap: t - a.t, nextGap: b.t - t };
 }
 // How well a tide state suits a preference.
 function tidePrefScore(pref, s) {
@@ -716,6 +754,15 @@ function tidePrefScore(pref, s) {
     case 'low': return 0.2 + 0.8 * nearLow * nearLow;
     case 'change': return 0.25 + 0.75 * Math.pow(ch, 3);
     case 'flow': return 0.2 + 0.8 * s.flow;
+    case 'high2': { // two hours either side of high water (beach tailor)
+      const toH = s.prev.type === 'H' ? s.prevGap : s.next.type === 'H' ? s.nextGap : Infinity;
+      return toH <= 2 * HOUR ? 1 : Math.max(0.2, 1 - (toH - 2 * HOUR) / (2.5 * HOUR)); }
+    case 'inhalf': // whole incoming through the top of the high (surf whiting, dart)
+      return s.rising ? 0.75 + 0.25 * s.frac : s.frac < 0.25 ? 0.85 : 0.3;
+    case 'beforechange': // lead-up to the tide change (headland pelagics)
+      return s.frac > 0.6 ? 0.7 + 0.3 * (s.frac - 0.6) / 0.4 : s.frac < 0.1 ? 0.8 : 0.35;
+    case 'outlate': // drains emptying on the second half of the run-out (canal flathead)
+      return !s.rising ? (s.frac >= 0.45 ? 1 : 0.55 + s.frac) : 0.25;
     default: return 0.6;
   }
 }
@@ -823,7 +870,7 @@ function scoreHour(ctx) {
   f.moon = moonScore(t, ctx.sky, ctx.illum);
   if (isDam || !ctx.tide) { f.tide = { v: 0.65, k: isDam ? 'No tide (dam)' : 'No tide data' }; }
   else {
-    const prefs = [sp.tide]; if (spot.tide && spot.tide !== 'any') prefs.push(spot.tide);
+    const prefs = [spTide(sp, spot)]; if (spot.tide && spot.tide !== 'any') prefs.push(spot.tide);
     let v = prefs.reduce((s, p) => s + tidePrefScore(p, ctx.tide), 0) / prefs.length;
     v *= 0.78 + 0.22 * Math.min(1, ctx.tide.strength / 0.75);
     if (spot.type === 'offshore') v = 0.5 + 0.5 * v; // current matters less on wide reefs
@@ -840,6 +887,34 @@ function scoreHour(ctx) {
   // Stretch so a typical hour sits near 40-55 and only stacked factors reach 80+.
   let score = Math.max(0, Math.min(1, (g - 0.38) / 0.58));
   return { score: Math.round(score * 100), f, w, dirty };
+}
+
+function spTide(sp, spot) { return (sp.tideBy && sp.tideBy[spot.type]) || sp.tide; }
+
+// ---------- Topwater or sub-surface ----------
+// Points: low light, cloud, warm water, light wind, shallow structure, bottom of the
+// falling tide over flats (bait leaves the flats), lead-up to the change on headlands.
+function topwaterCall(sp, spot, c) {
+  if (!sp.topwater) return null;
+  let pts = 0; const why = [];
+  if (c.light === 'Dawn' || c.light === 'Dusk') { pts += 2; why.push('low light'); }
+  else if (c.light === 'Night') { pts += sp.id === 'jack' || sp.id === 'bass' ? 2 : 0; if (pts) why.push('night'); }
+  else if ((c.cloud || 0) > 70) { pts += 1; why.push('overcast'); }
+  else { pts -= 1; why.push('bright sun'); }
+  if (c.sst != null) { if (c.sst >= 22) { pts += 1; why.push('warm water'); } else if (c.sst < 18) { pts -= 2; why.push('cold water'); } }
+  if (c.ws != null) { if (c.ws < 12) { pts += 1; why.push('light wind'); } else if (c.ws > 22) { pts -= 2; why.push('windy'); } }
+  if (spot.type === 'estuary' || spot.type === 'bay') {
+    if (spot.shallow !== false) { pts += 1; why.push('shallow water'); }
+    if (c.tide && !c.tide.rising && c.tide.frac > 0.55) { pts += 1; why.push('bait leaving the flats'); }
+  }
+  if (spot.type === 'rock' && c.tide && c.tide.frac > 0.6) { pts += 1; why.push('lead-up to the change'); }
+  if (c.dirty) { pts -= 1; why.push('dirty water'); }
+  const level = pts >= 4 ? 'good' : pts >= 2 ? 'fair' : 'poor';
+  return { level, pts, why, text: level === 'poor' ? 'Go sub-surface' : 'Topwater ' + level };
+}
+// Next daylight low tide (scouting beach gutters)
+function scoutLow(ev, now, lat, lon) {
+  return ev.find(e => e.type === 'L' && e.t > now && sunAlt(e.t, lat, lon) > 8) || null;
 }
 
 // ---------- Safety (rock & beach) ----------
@@ -920,7 +995,7 @@ function windows(series, minScore) {
   return out.sort((x, y) => x.t0 - y.t0);
 }
 
-if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = { dtf, MIN, HOUR, DAY, sunAlt, moonAlt, moonIllum, phaseName, skyEvents, tideEvents, portFromModel, placeFromPort, tideAt, tidePrefScore, tideClass, closureFor, seasonScore, tempScore, pressureScore, scoreHour, safety, advice, haversineKm, pointInGeom, windows, learnedTide, mmdd };
+if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = { dtf, spTide, topwaterCall, scoutLow, MIN, HOUR, DAY, sunAlt, moonAlt, moonIllum, phaseName, skyEvents, tideEvents, portFromModel, placeFromPort, tideAt, tidePrefScore, tideClass, closureFor, seasonScore, tempScore, pressureScore, scoreHour, safety, advice, haversineKm, pointInGeom, windows, learnedTide, mmdd };
 /*ENGINE END*/
 
 </script>
@@ -1167,8 +1242,8 @@ window.app = function () {
     tabs: [['best', 'Best', ICON.best], ['spots', 'Spots', ICON.spots], ['species', 'Species', ICON.species], ['log', 'Log', ICON.log], ['more', 'More', ICON.more]],
     whenOpts: [['24', 'Next 24 h'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['72', '3 days'], ['168', '7 days']],
     tab: 'best', busy: false, hasData: false, fetchedAt: 0, err: '', toast: '', pos: null, theme: '',
-    f: { when: '24', types: ['beach', 'rock', 'estuary', 'bay', 'offshore', 'dam'], sp: '', km: 0, min: 62 },
-    best: [], closedNote: '', spotList: [], speciesRows: [], tideCheck: [], hero: null, sheet: null, zoneStatus: 'Zones: not loaded yet',
+    f: { when: '24', types: ['beach', 'rock', 'estuary', 'bay', 'offshore', 'dam'], sp: '', km: 0, min: 62, mode: '' },
+    best: [], closedNote: '', unsafeNote: '', spotList: [], speciesRows: [], tideCheck: [], hero: null, sheet: null, zoneStatus: 'Zones: not loaded yet',
     log: [], learnRows: [], lf: { sp: 'flat', spot: '', cm: '', kept: '0', bait: '', notes: '', img: '' }, lfWarn: '',
     nowMonth: new Date().getMonth(), map: null, layers: null,
 
@@ -1237,27 +1312,33 @@ window.app = function () {
     },
     rank() {
       if (!this.hasData) return;
-      const [inWin] = this.timeRange(), out = [], closed = new Set();
+      const [inWin] = this.timeRange(), out = [], closed = new Set(); let unsafe = 0;
       for (const s of SPOTS) {
         const o = M.spot[s.id]; if (!o || !o.series || o.green) continue;
-        if (!this.f.types.includes(s.type)) continue;
+        if (this.f.mode === 'pop') { if (s.type !== 'rock') continue; } else if (!this.f.types.includes(s.type)) continue;
         const km = this.kmTo(s); if (this.f.km && km != null && km > this.f.km) continue;
         for (const spId in o.series) {
           if (this.f.sp && spId !== this.f.sp) continue;
+          if (this.f.mode === 'pop' && !POP_SP.includes(spId)) continue;
+          if (this.f.mode === 'top' && !SPM[spId].topwater) continue;
           const ser = o.series[spId].filter(p => inWin(p.t));
           if (ser.some(p => p.closed)) closed.add(SPM[spId].name + ' (' + s.state + ')');
           windows(ser, this.f.min).forEach(w => {
             const pk = w.peak, saf = safety(s, marAt(o, pk.t), wxAt(o, o.T.indexOf(pk.t)).ws);
-            if (saf && saf.level === 'no-go') return;
+            if (saf && saf.level === 'no-go') { unsafe++; return; }
+            if (this.f.mode === 'pop' && saf && saf.level !== 'ok') { unsafe++; return; }
+            const tw = twAt(s, o, spId, pk);
+            if (this.f.mode === 'top' && (!tw || tw.level === 'poor')) return;
             out.push({ key: s.id + spId + w.t0, spot: s, sp: SPM[spId], score: pk.score, km, safety: saf,
               whenText: winText(w, s.tz) + ' · best ' + fmtT(pk.t, s.tz),
-              tideText: pk.tide ? pk.tide.stage : TYPES[s.type], reasons: topReasons(pk.r) });
+              tideText: pk.tide ? pk.tide.stage : TYPES[s.type], reasons: topReasons(pk.r), tw });
           });
         }
       }
       out.sort((a, b) => b.score - a.score);
       // one card per spot+species, keep best
       const seen = new Set(); this.best = out.filter(b => { const k = b.spot.id + b.sp.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 30);
+      this.unsafeNote = unsafe ? unsafe + ' good-scoring window' + (unsafe > 1 ? 's were' : ' was') + ' left out because the swell rating is ' + (this.f.mode === 'pop' ? 'not safe for popping off the rocks.' : 'no-go.') : '';
       this.closedNote = closed.size ? 'Closed and hidden now: ' + [...new Set([...closed].map(x => x.replace(/ \(.*/, '')))].join(', ') + '.' : '';
     },
     renderSpots() {
@@ -1318,7 +1399,7 @@ window.app = function () {
       const ranked = s.sp.map(k => ({ id: k, name: SPM[k].name, peak: o && o.series && o.series[k] ? Math.max(...o.series[k].map(p => p.score)) : 0 })).sort((a, b) => b.peak - a.peak);
       const sp = spId || (ranked[0] && ranked[0].id);
       const closedList = o && o.series ? s.sp.filter(k => o.series[k] && o.series[k][0] && o.series[k][0].closed).map(k => SPM[k].name + ': ' + o.series[k][0].closed.note).join(' · ') : '';
-      const sh = { spot: s, sp, ranked, km: this.kmTo(s), green: o && o.green, closedList, chart: '', wins: [], factors: null, advice: [], rules: '', tides: [], tideSrc: '', safety: null };
+      const sh = { guide: [], spot: s, sp, ranked, km: this.kmTo(s), green: o && o.green, closedList, chart: '', wins: [], factors: null, advice: [], rules: '', tides: [], tideSrc: '', safety: null };
       if (o) {
         const i = Math.max(0, o.idx0); sh.safety = safety(s, marAt(o, o.T[i]), wxAt(o, i).ws);
         sh.chart = chartSVG(s, o, sp);
@@ -1331,7 +1412,19 @@ window.app = function () {
           const m = marAt(o, pk.t);
           sh.advice = advice(SPM[sp], { light: pk.r.f.light.k, dirty: pk.r.dirty, cloud: wxAt(o, o.T.indexOf(pk.t)).cloud });
           if (pk.r.dirty) sh.advice.unshift({ k: 'Water', v: 'Dirty after rain – use scent and bigger profiles' });
+          const tw = twAt(s, o, sp, pk);
+          if (tw) sh.advice.unshift({ k: tw.level === 'poor' ? 'Sub-surface' : 'Topwater', v: (tw.level === 'poor' ? 'Fish plastics, vibes or bait down deep – ' : 'Surface lures ' + tw.level + ' – ') + tw.why.join(', ') });
         } else sh.advice = advice(SPM[sp], {});
+        sh.guide = [];
+        if (s.type === 'beach') {
+          const lw = scoutLow(o.tides, Date.now(), s.lat, s.lon);
+          sh.guide.push({ k: 'Scout gutters', v: (lw ? fmtD(lw.t, s.tz) + ' ' + fmtT(lw.t, s.tz) + ' daylight low. ' : '') + BEACH_TIPS });
+          const st = spTide(SPM[sp], s);
+          if (st === 'high2') sh.guide.push({ k: 'Tide', v: 'Beach tailor: two hours either side of high. A low tide kills the bite except in deep gutters that never drain.' });
+          if (st === 'inhalf') sh.guide.push({ k: 'Tide', v: 'Surf whiting and dart: the bottom half of the incoming through to the top of the high. In winter, pick gutters that still hold water at low tide.' });
+        }
+        if (s.drain) sh.guide.push({ k: 'Drains', v: CANAL_TIPS });
+        if (s.type === 'rock' && s.sp.some(k => POP_SP.includes(k))) POP_TIPS.forEach(x => sh.guide.push({ k: x.k, v: x.v }));
         sh.tides = o.tides.filter(e => e.t > Date.now() - 2 * HOUR).slice(0, 12).map(e => ({ d: fmtD(e.t, s.tz), tm: fmtT(e.t, s.tz), type: e.type, h: e.h }));
         sh.tideSrc = o.tideSrc || '';
       } else sh.advice = advice(SPM[sp], {});
@@ -1411,6 +1504,11 @@ window.app = function () {
     sizeText, bagText, cap, scoreCol, tidePrefText
   };
 };
+function twAt(s, o, spId, pk) {
+  if (!pk || !pk.r) return null;
+  const i = o.T.indexOf(pk.t), wx = wxAt(o, i);
+  return topwaterCall(SPM[spId], s, { light: pk.r.f.light.k, cloud: wx.cloud, ws: wx.ws, sst: sstFor(s, o, i), tide: pk.tide, dirty: pk.r.dirty });
+}
 function topReasons(r) {
   if (!r) return [];
   return Object.keys(r.f).filter(k => r.w[k] && r.f[k].v >= 0.85).sort((a, b) => r.w[b] * r.f[b].v - r.w[a] * r.f[a].v).slice(0, 3).map(k => ({ season: 'In season', temp: 'Water ' + r.f.temp.k, light: r.f.light.k, pressure: r.f.pressure.k, tide: 'Good tide', wind: 'Light wind', moon: r.f.moon.k }[k]));

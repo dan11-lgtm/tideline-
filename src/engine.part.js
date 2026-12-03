@@ -114,7 +114,7 @@ function tideAt(ev, t, spring) {
   if (frac < 0.12) stage = rising ? 'Low slack' : 'High slack';
   else if (frac > 0.88) stage = rising ? 'Top of the tide' : 'Bottom of the tide';
   else stage = (rising ? 'Run-in' : 'Run-out') + (frac < 0.4 ? ' (early)' : frac > 0.65 ? ' (late)' : ' (peak flow)');
-  return { h, frac, rising, range, strength, stage, flow: Math.sin(Math.PI * frac), prev: a, next: b };
+  return { h, frac, rising, range, strength, stage, flow: Math.sin(Math.PI * frac), prev: a, next: b, prevGap: t - a.t, nextGap: b.t - t };
 }
 // How well a tide state suits a preference.
 function tidePrefScore(pref, s) {
@@ -128,6 +128,15 @@ function tidePrefScore(pref, s) {
     case 'low': return 0.2 + 0.8 * nearLow * nearLow;
     case 'change': return 0.25 + 0.75 * Math.pow(ch, 3);
     case 'flow': return 0.2 + 0.8 * s.flow;
+    case 'high2': { // two hours either side of high water (beach tailor)
+      const toH = s.prev.type === 'H' ? s.prevGap : s.next.type === 'H' ? s.nextGap : Infinity;
+      return toH <= 2 * HOUR ? 1 : Math.max(0.2, 1 - (toH - 2 * HOUR) / (2.5 * HOUR)); }
+    case 'inhalf': // whole incoming through the top of the high (surf whiting, dart)
+      return s.rising ? 0.75 + 0.25 * s.frac : s.frac < 0.25 ? 0.85 : 0.3;
+    case 'beforechange': // lead-up to the tide change (headland pelagics)
+      return s.frac > 0.6 ? 0.7 + 0.3 * (s.frac - 0.6) / 0.4 : s.frac < 0.1 ? 0.8 : 0.35;
+    case 'outlate': // drains emptying on the second half of the run-out (canal flathead)
+      return !s.rising ? (s.frac >= 0.45 ? 1 : 0.55 + s.frac) : 0.25;
     default: return 0.6;
   }
 }
@@ -235,7 +244,7 @@ function scoreHour(ctx) {
   f.moon = moonScore(t, ctx.sky, ctx.illum);
   if (isDam || !ctx.tide) { f.tide = { v: 0.65, k: isDam ? 'No tide (dam)' : 'No tide data' }; }
   else {
-    const prefs = [sp.tide]; if (spot.tide && spot.tide !== 'any') prefs.push(spot.tide);
+    const prefs = [spTide(sp, spot)]; if (spot.tide && spot.tide !== 'any') prefs.push(spot.tide);
     let v = prefs.reduce((s, p) => s + tidePrefScore(p, ctx.tide), 0) / prefs.length;
     v *= 0.78 + 0.22 * Math.min(1, ctx.tide.strength / 0.75);
     if (spot.type === 'offshore') v = 0.5 + 0.5 * v; // current matters less on wide reefs
@@ -252,6 +261,34 @@ function scoreHour(ctx) {
   // Stretch so a typical hour sits near 40-55 and only stacked factors reach 80+.
   let score = Math.max(0, Math.min(1, (g - 0.38) / 0.58));
   return { score: Math.round(score * 100), f, w, dirty };
+}
+
+function spTide(sp, spot) { return (sp.tideBy && sp.tideBy[spot.type]) || sp.tide; }
+
+// ---------- Topwater or sub-surface ----------
+// Points: low light, cloud, warm water, light wind, shallow structure, bottom of the
+// falling tide over flats (bait leaves the flats), lead-up to the change on headlands.
+function topwaterCall(sp, spot, c) {
+  if (!sp.topwater) return null;
+  let pts = 0; const why = [];
+  if (c.light === 'Dawn' || c.light === 'Dusk') { pts += 2; why.push('low light'); }
+  else if (c.light === 'Night') { pts += sp.id === 'jack' || sp.id === 'bass' ? 2 : 0; if (pts) why.push('night'); }
+  else if ((c.cloud || 0) > 70) { pts += 1; why.push('overcast'); }
+  else { pts -= 1; why.push('bright sun'); }
+  if (c.sst != null) { if (c.sst >= 22) { pts += 1; why.push('warm water'); } else if (c.sst < 18) { pts -= 2; why.push('cold water'); } }
+  if (c.ws != null) { if (c.ws < 12) { pts += 1; why.push('light wind'); } else if (c.ws > 22) { pts -= 2; why.push('windy'); } }
+  if (spot.type === 'estuary' || spot.type === 'bay') {
+    if (spot.shallow !== false) { pts += 1; why.push('shallow water'); }
+    if (c.tide && !c.tide.rising && c.tide.frac > 0.55) { pts += 1; why.push('bait leaving the flats'); }
+  }
+  if (spot.type === 'rock' && c.tide && c.tide.frac > 0.6) { pts += 1; why.push('lead-up to the change'); }
+  if (c.dirty) { pts -= 1; why.push('dirty water'); }
+  const level = pts >= 4 ? 'good' : pts >= 2 ? 'fair' : 'poor';
+  return { level, pts, why, text: level === 'poor' ? 'Go sub-surface' : 'Topwater ' + level };
+}
+// Next daylight low tide (scouting beach gutters)
+function scoutLow(ev, now, lat, lon) {
+  return ev.find(e => e.type === 'L' && e.t > now && sunAlt(e.t, lat, lon) > 8) || null;
 }
 
 // ---------- Safety (rock & beach) ----------
@@ -332,5 +369,5 @@ function windows(series, minScore) {
   return out.sort((x, y) => x.t0 - y.t0);
 }
 
-if (typeof module !== 'undefined') module.exports = { dtf, MIN, HOUR, DAY, sunAlt, moonAlt, moonIllum, phaseName, skyEvents, tideEvents, portFromModel, placeFromPort, tideAt, tidePrefScore, tideClass, closureFor, seasonScore, tempScore, pressureScore, scoreHour, safety, advice, haversineKm, pointInGeom, windows, learnedTide, mmdd };
+if (typeof module !== 'undefined') module.exports = { dtf, spTide, topwaterCall, scoutLow, MIN, HOUR, DAY, sunAlt, moonAlt, moonIllum, phaseName, skyEvents, tideEvents, portFromModel, placeFromPort, tideAt, tidePrefScore, tideClass, closureFor, seasonScore, tempScore, pressureScore, scoreHour, safety, advice, haversineKm, pointInGeom, windows, learnedTide, mmdd };
 /*ENGINE END*/
