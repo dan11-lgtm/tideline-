@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tideline</title>
+<meta name="theme-color" content="#0f2e33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tideline">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: a skipper's tide almanac – calm, exact, outdoor-readable
+   IDEA: the printed tide table + chart plotter; numbers you trust at 4:30am
+   PICTURE: the score dial and the 7-day tide/score strip
+   COLOUR and TYPE: deep channel teal, sand, one signal coral for "go"; Barlow / Barlow Condensed
+   LAYOUT: phone first; sticky bottom tabs; cards stack; sheet for spot detail */
+:root{color-scheme:light dark;
+ --primary:#1F7A63;--deep:light-dark(#0f2e33,#081a1d);--bg:light-dark(#f3f1ea,#0c1b1e);--card:light-dark(#ffffff,#13272b);
+ --ink:light-dark(#10262b,#e6efec);--mute:light-dark(#5b6d70,#93a7a6);--line:light-dark(#dcd8cc,#24393d);
+ --sand:light-dark(#e8e2d0,#1b3034);--go:#ff6a3d;--good:#1F7A63;--fair:#c98a12;--poor:#8b9a9c;--bad:#c0392b;--tide:#2f86b8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.cond{font-family:"Barlow Condensed","Arial Narrow",Barlow,system-ui,sans-serif}
+header.top{position:sticky;top:0;z-index:20;background:var(--deep);color:#e9f3f0;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px}
+header.top h1{font:700 26px/1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:0;letter-spacing:.3px;flex:1}
+header.top h1 small{display:block;font:500 12px/1.3 Barlow;color:#9fc0b8;letter-spacing:0;margin-top:2px}
+.ib{background:rgba(255,255,255,.1);border:0;border-radius:10px;min-width:44px;height:44px;color:#e9f3f0;display:grid;place-items:center;padding:0 10px}
+.ib svg{width:22px;height:22px}
+main{padding:12px 14px calc(env(safe-area-inset-bottom) + 90px);max-width:820px;margin:0 auto}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{background:none;border:0;padding:8px 2px 6px;min-height:56px;font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button[aria-current=true]{color:var(--primary);font-weight:600}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 13px;min-height:38px;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,input[type=text],input[type=number],textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:44px;font-size:16px;width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
+.pick{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:start;cursor:pointer;text-align:left;width:100%}
+.dial{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font:700 22px/1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;color:#fff;position:relative}
+.dial small{position:absolute;bottom:7px;font:600 9px Barlow;opacity:.85}
+.t1{font:700 19px/1.15 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:0}
+.t2{color:var(--mute);font-size:14px;margin:1px 0 0}
+.when{font:600 15px/1.2 Barlow;margin:4px 0 0}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag{font-size:12px;border-radius:6px;padding:2px 7px;background:var(--sand);white-space:nowrap}
+.tag.go{background:#ffe3d8;color:#8a2a0c}.tag.nogo{background:#fde0dc;color:#8b1d12}.tag.caut{background:#fdf0d3;color:#7a5200}.tag.ok{background:#dff1ea;color:#155d4a}
+@media (prefers-color-scheme:dark){.tag.go{background:#4a2216;color:#ffc2ad}.tag.nogo{background:#4a1b16;color:#ffb4aa}.tag.caut{background:#43360f;color:#f5d589}.tag.ok{background:#16382f;color:#9be0c6}}
+:root[data-theme=dark] .tag.go{background:#4a2216;color:#ffc2ad}
+h2.sec{font:700 21px/1.1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:16px 0 8px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.hero{background:var(--deep);color:#e9f3f0;border-radius:16px;padding:14px;margin-bottom:12px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.hero .big{font:700 48px/0.9 "Barlow Condensed"}
+.hero p{margin:2px 0;color:#bcd6cf;font-size:14px}
+.hero b{color:#fff}
+.moon{width:54px;height:54px}
+.banner{border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;background:var(--sand)}
+.banner.warn{background:#fdf0d3;color:#6b4700}
+.sheet{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(env(safe-area-inset-bottom) + 30px)}
+.sheet header{position:sticky;top:0;background:var(--deep);color:#e9f3f0;padding:calc(env(safe-area-inset-top) + 8px) 12px 10px;display:flex;gap:10px;align-items:center;z-index:2}
+.sheet header h2{font:700 22px/1.05 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:0;flex:1}
+.sheet header h2 small{display:block;font:500 13px Barlow;color:#9fc0b8}
+.sheet .in{padding:12px 14px;max-width:820px;margin:0 auto}
+.strip{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.strip svg{display:block}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t td,table.t th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.t th{font-weight:600;color:var(--mute);font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:8px;background:var(--sand);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--primary)}
+.fgrid{display:grid;grid-template-columns:92px 1fr 40px;gap:6px 8px;align-items:center;font-size:14px}
+.season{display:grid;grid-template-columns:repeat(12,1fr);gap:2px}
+.season i{height:16px;border-radius:3px;background:var(--primary)}
+.season span{font-size:10px;text-align:center;color:var(--mute)}
+#map{height:52vh;min-height:300px;border-radius:14px;border:1px solid var(--line);margin-bottom:10px}
+.btn{background:var(--primary);color:#fff;border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:600}
+.btn.alt{background:var(--sand);color:var(--ink)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+label.f{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 70px);background:var(--deep);color:#fff;padding:10px 16px;border-radius:10px;z-index:60;font-size:14px;max-width:90vw}
+.adv{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;font-size:14px}
+.adv b{color:var(--mute);font-weight:600}
+a{color:var(--primary)}
+.empty{text-align:center;color:var(--mute);padding:30px 10px}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.logimg{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none}
+[x-cloak]{display:none!important}
+.leaflet-container{font:inherit}
+</style>
+</head>
+<body x-data="app()" x-init="init()">
+<header class="top">
+  <h1>Tideline <small x-text="statusLine()"></small></h1>
+  <button class="ib" @click="locate()" aria-label="Use my location" title="Use my location">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
+  <button class="ib" @click="refresh(true)" aria-label="Refresh forecast" title="Refresh forecast">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :class="busy&&'spin'"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+</header>
+
+<main>
+<!-- ============ BEST ============ -->
+<section x-show="tab==='best'">
+  <div class="hero" x-show="hero">
+    <div x-html="moonSvg()"></div>
+    <div>
+      <p x-text="hero && hero.moonText"></p>
+      <p x-html="hero && hero.sunText"></p>
+      <p x-html="hero && hero.pText"></p>
+    </div>
+  </div>
+  <div class="banner warn" x-show="!hasData" x-cloak>No forecast yet. Connect to the internet and tap refresh. Once loaded, the last forecast stays readable offline.</div>
+  <div class="banner" x-show="hasData && ageHours()>12" x-cloak x-text="'Forecast is '+Math.round(ageHours())+' hours old – refresh when you have signal.'"></div>
+
+  <div class="chips" role="group" aria-label="When">
+    <template x-for="w in whenOpts"><button class="chip" :aria-pressed="f.when===w[0]" @click="f.when=w[0];rank()" x-text="w[1]"></button></template>
+  </div>
+  <div class="chips" role="group" aria-label="Fishing type">
+    <template x-for="(lbl,k) in TYPES"><button class="chip" :aria-pressed="f.types.includes(k)" @click="toggleType(k)" x-text="lbl"></button></template>
+  </div>
+  <div class="grid2" style="margin-bottom:8px">
+    <select x-model="f.sp" @change="rank()" aria-label="Species">
+      <option value="">All species</option>
+      <template x-for="s in SPECIES"><option :value="s.id" x-text="s.name"></option></template>
+    </select>
+    <select x-model.number="f.km" @change="rank()" aria-label="Distance">
+      <option value="0">Any distance</option><option value="25">Within 25 km</option><option value="50">Within 50 km</option><option value="100">Within 100 km</option><option value="200">Within 200 km</option>
+    </select>
+  </div>
+  <p class="small mute" x-show="f.km && !pos" x-cloak>Tap the location button to filter by distance.</p>
+
+  <template x-for="b in best" :key="b.key">
+    <button class="card pick" @click="openSpot(b.spot.id,b.sp.id)">
+      <div class="dial" :style="'background:'+scoreCol(b.score)"><span x-text="b.score"></span><small>score</small></div>
+      <div>
+        <p class="t1" x-text="b.sp.name"></p>
+        <p class="t2" x-text="b.spot.name + (b.km!=null?' · '+b.km+' km':'')"></p>
+        <p class="when" x-text="b.whenText"></p>
+        <div class="tags">
+          <span class="tag" x-text="b.tideText"></span>
+          <template x-for="r in b.reasons"><span class="tag ok" x-text="r"></span></template>
+          <span class="tag" :class="b.safety && b.safety.level==='no-go'?'nogo':'caut'" x-show="b.safety && b.safety.level!=='ok'" x-text="b.safety && b.safety.text"></span>
+        </div>
+      </div>
+    </button>
+  </template>
+  <div class="empty" x-show="hasData && !best.length" x-cloak>Nothing scores well for these filters. Try a wider time or more fishing types.</div>
+  <p class="small mute" x-show="closedNote" x-text="closedNote"></p>
+</section>
+
+<!-- ============ SPOTS ============ -->
+<section x-show="tab==='spots'" x-cloak>
+  <div id="map"></div>
+  <p class="small mute" x-text="zoneStatus"></p>
+  <div class="chips">
+    <template x-for="(lbl,k) in TYPES"><button class="chip" :aria-pressed="f.types.includes(k)" @click="toggleType(k)" x-text="lbl"></button></template>
+  </div>
+  <template x-for="s in spotList" :key="s.id">
+    <button class="card pick" @click="openSpot(s.id)">
+      <div class="dial" :style="'background:'+(s.green?'var(--poor)':scoreCol(s.best))"><span x-text="s.green?'–':s.best"></span><small x-text="s.green?'zone':'today'"></small></div>
+      <div>
+        <p class="t1" x-text="s.name"></p>
+        <p class="t2" x-text="TYPES[s.type]+' · '+s.state+(s.km!=null?' · '+s.km+' km':'')"></p>
+        <div class="tags">
+          <span class="tag nogo" x-show="s.green">No-take zone – not ranked</span>
+          <span class="tag" x-show="!s.green && s.topSp" x-text="s.topSp"></span>
+          <span class="tag" :class="s.safety && s.safety.level==='no-go'?'nogo':s.safety && s.safety.level==='caution'?'caut':'ok'" x-show="s.safety" x-text="s.safety && s.safety.text"></span>
+        </div>
+      </div>
+    </button>
+  </template>
+</section>
+
+<!-- ============ SPECIES ============ -->
+<section x-show="tab==='species'" x-cloak>
+  <p class="small mute">Rules checked <span x-text="RULES_DATE"></span>. Always confirm on the official pages before you keep fish.</p>
+  <template x-for="s in speciesRows" :key="s.id">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <p class="t1" x-text="s.name"></p>
+        <span class="tag" :class="s.closed?'nogo':s.inSeason?'ok':''" x-text="s.closed?'Closed':s.inSeason?'In season':'Off season'"></span>
+      </div>
+      <div class="season" style="margin:8px 0 2px"><template x-for="(v,i) in s.season"><i :style="'opacity:'+(0.12+v*0.88)+(i===nowMonth?';outline:2px solid var(--go)':'')"></i></template></div>
+      <div class="season"><template x-for="m in ['J','F','M','A','M','J','J','A','S','O','N','D']"><span x-text="m"></span></template></div>
+      <p class="small" x-show="s.closed" style="color:var(--bad)" x-text="s.closed"></p>
+      <table class="t" style="margin-top:6px"><tr><th></th><th>Size</th><th>Limit</th></tr>
+        <tr><td>QLD</td><td x-text="sizeText(s.qld)"></td><td x-text="bagText(s.qld)"></td></tr>
+        <tr><td>NSW</td><td x-text="sizeText(s.nsw)"></td><td x-text="bagText(s.nsw)"></td></tr></table>
+      <p class="small mute" x-text="'Comfort water temp '+s.temp[0]+'–'+s.temp[1]+'°C · '+tidePrefText(s.tide)"></p>
+      <p class="small" x-show="s.bestNow" x-html="s.bestNow"></p>
+      <details><summary class="small">Bait, lures and rig</summary>
+        <div class="adv" style="margin-top:6px"><b>Bait</b><span x-text="s.bait.join(', ')"></span><b x-show="s.lure.length">Lures</b><span x-show="s.lure.length" x-text="s.lure.join(', ')"></span><b>Rig</b><span x-text="s.rig"></span><b>Tip</b><span x-text="s.tip"></span></div>
+      </details>
+    </div>
+  </template>
+  <p class="small">Official: <a :href="LINKS.QLD" target="_blank" rel="noopener">QLD tidal limits</a> · <a :href="LINKS.QLDC" target="_blank" rel="noopener">QLD closed seasons</a> · <a :href="LINKS.QLDF" target="_blank" rel="noopener">QLD fresh waters</a> · <a :href="LINKS.NSW" target="_blank" rel="noopener">NSW limits</a></p>
+</section>
+
+<!-- ============ LOG ============ -->
+<section x-show="tab==='log'" x-cloak>
+  <div class="card">
+    <p class="t1">Log a catch</p>
+    <p class="small mute">Tide, pressure, moon, light and water temp are saved with it automatically.</p>
+    <label class="f">Species</label>
+    <select x-model="lf.sp"><template x-for="s in SPECIES"><option :value="s.id" x-text="s.name"></option></template></select>
+    <label class="f">Spot</label>
+    <select x-model="lf.spot"><option value="">Here (GPS)</option><template x-for="s in SPOTS"><option :value="s.id" x-text="s.name"></option></template></select>
+    <div class="grid2">
+      <div><label class="f">Length (cm)</label><input type="number" inputmode="decimal" x-model="lf.cm"></div>
+      <div><label class="f">Kept or released</label><select x-model="lf.kept"><option value="0">Released</option><option value="1">Kept</option></select></div>
+    </div>
+    <label class="f">Bait or lure used</label><input type="text" x-model="lf.bait" placeholder="e.g. 4&quot; paddle-tail, pearl">
+    <label class="f">Photo</label><input type="file" accept="image/*" capture="environment" @change="photo($event)">
+    <label class="f">Notes</label><textarea rows="2" x-model="lf.notes"></textarea>
+    <p class="small" style="color:var(--bad)" x-show="lfWarn" x-text="lfWarn"></p>
+    <div class="row" style="margin-top:10px"><button class="btn" @click="saveCatch()">Save catch</button></div>
+  </div>
+  <h2 class="sec">Learning from your catches</h2>
+  <p class="small mute">After 30 catches of a species, your own tide pattern is blended into its scores.</p>
+  <template x-for="l in learnRows"><div class="fgrid" style="margin-bottom:4px"><span x-text="l.name"></span><div class="bar"><i :style="'width:'+Math.min(100,l.n/30*100)+'%'"></i></div><span class="num small" x-text="l.n+'/30'"></span></div></template>
+  <h2 class="sec">Catches <span class="mute small" x-text="'('+log.length+')'"></span></h2>
+  <div class="row" style="margin-bottom:8px">
+    <button class="btn alt sm" @click="exportLog()">Export</button>
+    <label class="btn alt sm" style="display:inline-grid;place-items:center">Import<input type="file" accept="application/json" style="display:none" @change="importLog($event)"></label>
+  </div>
+  <template x-for="c in log.slice().reverse()" :key="c.id">
+    <div class="card row" style="flex-wrap:nowrap;align-items:flex-start">
+      <img class="logimg" x-show="c.img" :src="c.img" alt="">
+      <div style="flex:1">
+        <p class="t1" style="font-size:17px" x-text="spName(c.sp)+(c.cm?' · '+c.cm+' cm':'')+(c.kept=='1'?' · kept':' · released')"></p>
+        <p class="t2" x-text="fmtDT(c.t,'Australia/Brisbane')+' · '+(c.spotName||'GPS spot')"></p>
+        <p class="small mute" x-text="c.cond"></p>
+        <p class="small" x-show="c.bait" x-text="c.bait"></p>
+      </div>
+      <button class="ib" style="background:var(--sand);color:var(--ink)" @click="delCatch(c.id)" aria-label="Delete">✕</button>
+    </div>
+  </template>
+</section>
+
+<!-- ============ MORE ============ -->
+<section x-show="tab==='more'" x-cloak>
+  <h2 class="sec">Tide check</h2>
+  <p class="small mute">Modelled tide times vs the official MSQ predictions, where the app can reach them. Target: within ±15 minutes.</p>
+  <table class="t"><tr><th>Port</th><th>Source used</th><th class="num">Mean diff</th><th class="num">Worst</th><th></th></tr>
+    <template x-for="r in tideCheck"><tr><td x-text="r.port"></td><td x-text="r.src"></td><td class="num" x-text="r.mean"></td><td class="num" x-text="r.max"></td><td x-text="r.pass"></td></tr></template>
+  </table>
+  <p class="small mute">Official tables: <a :href="LINKS.MSQ" target="_blank" rel="noopener">MSQ tide tables</a>. NSW spots south of Ballina use modelled tides only.</p>
+
+  <h2 class="sec">How the score works</h2>
+  <div class="fgrid"><template x-for="(w,k) in WEIGHTS"><div style="display:contents"><span x-text="cap(k)"></span><div class="bar"><i :style="'width:'+(w/0.24*100)+'%'"></i></div><span class="num small" x-text="Math.round(w*100)+'%'"></span></div></template></div>
+  <ul class="small">
+    <template x-for="(t,k) in WEIGHT_NOTE"><li><b x-text="cap(k)"></b>: <span x-text="t"></span></li></template>
+  </ul>
+  <p class="small">Closed species score zero and are hidden. Spots inside green (no-take) zones are not ranked. Rock and beach spots show a swell safety rating that overrides a good score.</p>
+
+  <h2 class="sec">Settings</h2>
+  <label class="f">Minimum score to list</label>
+  <select x-model.number="f.min" @change="rank()"><option value="55">55</option><option value="60">60</option><option value="62">62</option><option value="65">65</option><option value="70">70</option><option value="75">75</option></select>
+  <label class="f">Theme</label>
+  <select x-model="theme" @change="setTheme()"><option value="">Follow phone</option><option value="light">Light</option><option value="dark">Dark</option></select>
+
+  <h2 class="sec">Data and rules</h2>
+  <ul class="small">
+    <li>Weather, swell, sea temperature and modelled sea level: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0, non-commercial).</li>
+    <li>Tide time differences: MSQ 2026 semidiurnal tidal planes. Official predictions: MSQ / Bureau of Meteorology via Queensland open data.</li>
+    <li>Marine park zones: Queensland Government spatial services; NSW DPIRD marine protected areas. Not for navigation – zoning plans are the legal boundaries.</li>
+    <li>Rock fishing lifejackets are law in declared NSW areas (Ballina, Richmond Valley locally): <a :href="LINKS.ROCK" target="_blank" rel="noopener">NSW rules</a>. Wear one everywhere on the rocks.</li>
+    <li>Stocked dams need a <a :href="LINKS.SIPS" target="_blank" rel="noopener">SIPS permit</a>. NSW needs a recreational fishing licence.</li>
+    <li>Spot coordinates are approximate. Your saved catches stay on this phone only.</li>
+  </ul>
+  <p class="small mute">Tideline v1.0 · rules checked <span x-text="RULES_DATE"></span></p>
+</section>
+</main>
+
+<nav class="tabs">
+  <template x-for="t in tabs"><button :aria-current="tab===t[0]" @click="go(t[0])"><span x-html="t[2]"></span><span x-text="t[1]"></span></button></template>
+</nav>
+
+<!-- ============ SPOT SHEET ============ -->
+<div class="sheet" x-show="sheet" x-cloak x-transition.opacity>
+ <template x-if="sheet">
+  <div>
+  <header>
+    <button class="ib" @click="closeSpot()" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2><span x-text="sheet.spot.name"></span><small x-text="TYPES[sheet.spot.type]+' · '+sheet.spot.state+(sheet.km!=null?' · '+sheet.km+' km away':'')"></small></h2>
+  </header>
+  <div class="in">
+    <div class="banner warn" x-show="sheet.green">This spot is inside a no-take (green / sanctuary) zone. It is shown for reference only.</div>
+    <div class="banner" x-show="!sheet.green && sheet.spot.zone==='check'">Marine park zones are close to this spot. Check the map before you fish: <a :href="sheet.spot.state==='QLD'?LINKS.MBMP:LINKS.NSWMP" target="_blank" rel="noopener">zoning</a>.</div>
+    <div class="banner" :class="sheet.safety && (sheet.safety.level==='no-go'||sheet.safety.level==='caution')?'warn':''" x-show="sheet.safety"><b x-text="sheet.safety && (sheet.safety.level==='no-go'?'Unsafe now':'Safety')"></b> – <span x-text="sheet.safety && sheet.safety.text"></span><span x-show="sheet.spot.lifejacket"> · Lifejacket required by law on rocks here.</span></div>
+    <div class="banner" x-show="sheet.spot.sips">Stocked impoundment: you need a SIPS permit.</div>
+    <p class="small" x-text="sheet.spot.note"></p>
+
+    <div class="chips">
+      <template x-for="r in sheet.ranked"><button class="chip" :aria-pressed="sheet.sp===r.id" @click="pickSp(r.id)" x-text="r.name+' '+r.peak"></button></template>
+    </div>
+    <p class="small" style="color:var(--bad)" x-show="sheet.closedList" x-text="sheet.closedList"></p>
+
+    <div class="strip" x-html="sheet.chart"></div>
+    <p class="small mute">Bars: fishing score for <span x-text="spName(sheet.sp)"></span> each hour. Line: tide height. Shaded: night. Swipe for 7 days.</p>
+
+    <h2 class="sec">Best windows</h2>
+    <template x-for="w in sheet.wins"><div class="card" style="padding:10px">
+      <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b x-text="w.text"></b><span class="dial" style="width:42px;height:42px;font-size:17px" :style="'background:'+scoreCol(w.score)" x-text="w.score"></span></div>
+      <p class="small mute" x-text="w.detail"></p></div></template>
+    <p class="small mute" x-show="!sheet.wins.length">No window above your minimum score in the next 7 days.</p>
+
+    <h2 class="sec">Why – at the best time</h2>
+    <div class="fgrid" x-show="sheet.factors"><template x-for="x in sheet.factors"><div style="display:contents"><span x-text="x.name"></span><div><div class="bar"><i :style="'width:'+Math.round(x.v*100)+'%'"></i></div><span class="small mute" x-text="x.k"></span></div><span class="num small" x-text="Math.round(x.w*100)+'%'"></span></div></template></div>
+
+    <h2 class="sec">Bait, lures and rig</h2>
+    <div class="adv"><template x-for="a in sheet.advice"><div style="display:contents"><b x-text="a.k"></b><span x-text="a.v"></span></div></template></div>
+
+    <h2 class="sec">Rules here (<span x-text="sheet.spot.state"></span>)</h2>
+    <p x-html="sheet.rules"></p>
+
+    <template x-if="sheet.tides.length">
+      <div><h2 class="sec">Tides</h2>
+      <p class="small mute" x-text="sheet.tideSrc"></p>
+      <table class="t"><tr><th>Day</th><th>Time</th><th></th><th class="num">Height</th></tr>
+        <template x-for="e in sheet.tides"><tr><td x-text="e.d"></td><td x-text="e.tm"></td><td x-text="e.type==='H'?'High':'Low'"></td><td class="num" x-text="e.h.toFixed(2)+' m'"></td></tr></template></table></div>
+    </template>
+    <div class="row" style="margin-top:14px"><button class="btn" @click="logHere()">Log a catch here</button>
+      <a class="btn alt" style="text-decoration:none;display:inline-grid;place-items:center" :href="'https://maps.google.com/?q='+sheet.spot.lat+','+sheet.spot.lon" target="_blank" rel="noopener">Directions</a></div>
+  </div>
+  </div>
+ </template>
+</div>
+<div class="toast" x-show="toast" x-cloak x-text="toast" x-transition></div>
+
+<script>
+/*DATA START*/
+// ============================================================
+// Tideline data. Rules checked 3 Dec 2026 against:
+//  QLD tidal limits (page updated 25 Sep 2026), QLD tidal closed seasons,
+//  NSW DPI saltwater bag & size limits. v:false = not confirmed, check the link.
+// ============================================================
+const RULES_DATE = '3 Dec 2026';
+const LINKS = {
+  QLD: 'https://www.qld.gov.au/recreation/activities/boating-fishing/rec-fishing/rules/limits-tidal',
+  QLDF: 'https://www.qld.gov.au/recreation/activities/boating-fishing/rec-fishing/rules/limits-fresh',
+  QLDC: 'https://www.daf.qld.gov.au/business-priorities/fisheries/closures/tidal/seasons',
+  NSW: 'https://www.dpi.nsw.gov.au/fishing/recreational/fishing-rules-and-regs/saltwater-bag-and-size-limits',
+  SIPS: 'https://www.qld.gov.au/recreation/activities/boating-fishing/rec-fishing/rules/limits-fresh',
+  MBMP: 'https://parks.qld.gov.au/parks/moreton-bay/zoning',
+  NSWMP: 'https://www.marine.nsw.gov.au/marine-estate-programs/marine-parks',
+  ROCK: 'https://www.nsw.gov.au/environment-land-and-water/coasts-waterways-and-marine/rock-fishing-lifejacket-law',
+  MSQ: 'https://www.msq.qld.gov.au/Tides/Tide-Tables'
+};
+
+// Standard tide ports. Ocean model point + lag (min) → port. Heights QPD/LAT basis.
+// Lags from MSQ: ocean beaches Cape Moreton–Snapper Rocks are 1h30 earlier than
+// Brisbane Bar; Jumpinpin–Snapper Rocks 20 min earlier than Gold Coast Seaway.
+const PORTS = {
+  BB:    { name: 'Brisbane Bar', lat: -27.40, lon: 153.60, lagH: 90, lagL: 90, msl: 1.32, spring: 1.80, msq: 'Brisbane Bar' },
+  GCS:   { name: 'Gold Coast Seaway', lat: -27.97, lon: 153.50, lagH: 20, lagL: 20, msl: 0.89, spring: 1.31, msq: 'Gold Coast Seaway' },
+  MOOL:  { name: 'Mooloolaba', lat: -26.68, lon: 153.22, lagH: 0, lagL: 0, msl: 1.02, spring: 1.40, msq: 'Mooloolaba' },
+  NOOSA: { name: 'Noosa Head', lat: -26.37, lon: 153.17, lagH: 0, lagL: 0, msl: 1.16, spring: 1.40, msq: 'Noosa Head' }
+};
+
+// Species. season = Jan..Dec suitability in SEQ/N NSW. temp = comfort range °C.
+// light: dd = dawn/dusk, day, night. tide pref: in|out|high|low|change|flow|any.
+// dirty: score nudge in dirty water after rain (-1..1).
+const SPECIES = [
+ { id: 'flat', name: 'Dusky flathead', hab: ['estuary','bay','beach'], season: [.8,.8,.7,.6,.5,.5,.6,.8,1,1,.9,.8], temp: [18,26], light: { dd: .9, day: .8, night: .3 }, tide: 'out', dirty: -.05,
+   bait: ['live poddy mullet', 'whitebait', 'prawns', 'pilchard fillet'], lure: ['3–4" paddle-tail soft plastic', 'blade vibe', 'shallow hard-body'],
+   rig: 'Running ball sinker to swivel, 60 cm 15 lb fluoro leader, 2/0–3/0 hook. Plastics on 1/8–1/4 oz jighead.',
+   tip: 'Hop lures along drop-offs and drain mouths on the run-out; they sit facing the current.',
+   qld: { min: 40, max: 75, bag: 5 }, nsw: { min: 36, max: 70, bag: 5 } },
+ { id: 'bream', name: 'Yellowfin bream', hab: ['estuary','bay','rock','beach'], season: [.5,.5,.6,.8,.9,1,1,.9,.7,.6,.5,.5], temp: [16,24], light: { dd: 1, day: .6, night: .8 }, tide: 'in', dirty: 0,
+   bait: ['peeled prawn', 'yabbies', 'mullet gut', 'chicken breast with tuna oil', 'bread (berley)'], lure: ['2" grub plastic', 'small crankbait', 'surface popper (summer flats)'],
+   rig: 'Lightly weighted, small ball sinker to the hook, 1/0 hook, 6–8 lb leader. Berley lightly.',
+   tip: 'Winter spawning run gathers them on rock walls and bar entrances.',
+   qld: { min: 25, bag: 30, note: 'Combined 30 with tarwhine and pikey bream' }, nsw: { min: 25, bag: 10, note: 'Combined with tarwhine' } },
+ { id: 'whiting', name: 'Sand whiting', hab: ['estuary','bay','beach'], season: [1,1,.9,.7,.5,.3,.3,.4,.6,.8,1,1], temp: [21,28], light: { dd: .9, day: .8, night: .6 }, tide: 'in', dirty: -.2,
+   bait: ['live bloodworms', 'yabbies', 'beach worms', 'soldier crabs'], lure: ['surface stickbait (popper) on the flats', 'small poppers'],
+   rig: 'Long 1–1.5 m leader, small ball sinker, long-shank #4–#6 hook. Slow drag the bait.',
+   tip: 'Fish the first of the run-in over sand flats and gutters; worms are king.',
+   qld: { min: 23, bag: 30, note: 'Combined 30 with other whiting' }, nsw: { min: 27, bag: 20 } },
+ { id: 'tailor', name: 'Tailor', hab: ['beach','rock','estuary'], season: [.3,.3,.4,.6,.8,1,1,1,.9,.6,.4,.3], temp: [17,22], light: { dd: 1, day: .5, night: .6 }, tide: 'change', dirty: -.1,
+   bait: ['whole pilchard on gang hooks', 'garfish', 'strip baits'], lure: ['metal slugs 20–40 g', 'surface poppers', 'stickbaits'],
+   rig: '3–4 linked 3/0 gang hooks, star or ball sinker, 30 lb wire-free leader.',
+   tip: 'Dawn and dusk on gutters and points. The winter run peaks Jun–Aug.',
+   qld: { min: 35, bag: 20 }, nsw: { min: 30, bag: 10 } },
+ { id: 'jew', name: 'Mulloway (jewfish)', hab: ['estuary','beach','rock','bay'], season: [.7,.7,.8,.8,.8,.8,.8,.8,.7,.7,.7,.7], temp: [17,25], light: { dd: .9, day: .35, night: 1 }, tide: 'change', dirty: .1,
+   bait: ['live mullet or yakka', 'fresh squid', 'pilchard / tailor fillet'], lure: ['5–7" soft plastic', 'large vibe'],
+   rig: 'Running sinker, 50–60 lb leader, 6/0–8/0 snelled pair or circle hook.',
+   tip: 'Tide changes after dark, especially around the top of the tide and new or full moon.',
+   qld: { min: 75, bag: 2, note: 'Keep whole on a boat' }, nsw: { min: 70, bag: 1, note: '2 per boat with 2+ anglers' } },
+ { id: 'snapper', name: 'Snapper', hab: ['bay','offshore','rock'], season: [.5,.5,.6,.8,.9,1,1,.7,.8,.7,.6,.5], temp: [17,22], light: { dd: 1, day: .55, night: .6 }, tide: 'change', dirty: 0,
+   bait: ['pilchards', 'squid', 'fresh fish strips', 'prawns'], lure: ['5–7" jerk-shad soft plastic', 'micro jigs', 'vibes'],
+   rig: 'Lightly weighted floater over berley, or paternoster offshore; 20–30 lb leader, 4/0–5/0 snelled.',
+   tip: 'Bay reefs and wrecks at first light in winter; drift unweighted pillies down a berley trail.',
+   qld: { min: 35, bag: 4, note: 'Only 1 over 70 cm; 8 per boat' }, nsw: { min: 30, bag: 10 } },
+ { id: 'jack', name: 'Mangrove jack', hab: ['estuary'], season: [1,1,.9,.7,.4,.2,.1,.1,.3,.6,.9,1], temp: [24,30], light: { dd: 1, day: .45, night: .9 }, tide: 'high', dirty: .1,
+   bait: ['live prawns', 'live mullet or herring', 'fresh mullet strips'], lure: ['4–5" paddle-tail', 'shallow-diving hard-body', 'surface walker at night'],
+   rig: 'Short 40 lb leader straight to a 3/0–4/0 hook. Lock the drag; they bust you off on snags.',
+   tip: 'Hot, humid, falling-pressure nights on the top of the tide around snags and bridges.',
+   qld: { min: 35, bag: 5 }, nsw: { bag: 5, note: 'No size limit listed' } },
+ { id: 'gt', name: 'Trevally (GT / big-eye)', hab: ['estuary','bay','rock','offshore'], season: [.9,.9,.9,.8,.6,.5,.4,.5,.6,.7,.8,.9], temp: [23,30], light: { dd: 1, day: .7, night: .5 }, tide: 'flow', dirty: 0,
+   bait: ['live mullet or herring', 'whole pilchards'], lure: ['stickbaits and poppers', 'metal slugs', 'paddle-tails burned fast'],
+   rig: '30–50 lb leader, 4/0–6/0 hook or single-hook lures.',
+   tip: 'Hunt bait schools on run-out bars and rock-wall corners where current pinches.',
+   qld: { bag: 20, note: 'No size limit; combined 20 trevally' }, nsw: { bag: 10, note: 'Silver trevally 30 cm' } },
+ { id: 'dart', name: 'Swallowtail dart', hab: ['beach'], season: [.6,.6,.7,.8,.8,.8,.7,.7,.7,.7,.7,.6], temp: [18,25], light: { dd: .9, day: .85, night: .3 }, tide: 'in', dirty: -.1,
+   bait: ['pipis', 'beach worms', 'peeled prawns'], lure: ['small metal slugs', 'surf poppers with a fly teaser'],
+   rig: 'Paternoster with 1/0 hooks and a small star sinker; fish the gutters.',
+   tip: 'Gutters and holes on the run-in; a good backup when tailor are quiet.',
+   qld: { bag: 20, note: 'General limit (not listed)', v: false }, nsw: { bag: 20, note: 'General limit (not listed)', v: false } },
+ { id: 'luderick', name: 'Luderick', hab: ['rock','estuary'], season: [.3,.3,.4,.6,.8,1,1,.9,.7,.5,.3,.3], temp: [16,22], light: { dd: .9, day: .85, night: .2 }, tide: 'in', dirty: -.1,
+   bait: ['green weed', 'cabbage weed', 'squirt worms'], lure: [],
+   rig: 'Float (quill or stemmed) with split shot, #8–#10 hook, 6 lb leader. Fish weed on a pinch.',
+   tip: 'Rock walls and bar entrances on the run-in through winter.',
+   qld: { min: 30, bag: 10 }, nsw: { min: 27, bag: 10 } },
+ { id: 'sweetlip', name: 'Grass emperor (sweetlip)', hab: ['bay','offshore'], season: [.8,.8,.8,.7,.6,.5,.5,.5,.6,.7,.8,.8], temp: [20,27], light: { dd: 1, day: .6, night: .8 }, tide: 'flow', dirty: 0,
+   bait: ['squid', 'pilchards', 'prawns', 'fish strips'], lure: ['soft plastics', 'micro jigs'],
+   rig: 'Running sinker or paternoster, 20 lb leader, 3/0–4/0 hook.',
+   tip: 'Moreton Bay ledges and patchy reef in the evening.',
+   qld: { min: 30, bag: 10 }, nsw: { note: 'Not listed – general rules', v: false } },
+ { id: 'spotty', name: 'Spotted mackerel', hab: ['bay','offshore'], season: [.7,.8,.9,1,.8,.4,.2,.1,.1,.2,.4,.6], temp: [22,27], light: { dd: 1, day: .75, night: .1 }, tide: 'flow', dirty: -.2,
+   bait: ['whole pilchard on ganged hooks', 'live bait'], lure: ['20–40 g metal slugs', 'spoons', 'high-speed spin'],
+   rig: 'Short 4–6" light wire or 40 lb leader; ganged hooks for pillies.',
+   tip: 'Chase surface bust-ups (birds working) in the bay and off the beaches Feb–May.',
+   qld: { min: 60, bag: 5 }, nsw: { min: 60, note: 'Bag not shown on page – check', v: false } },
+ { id: 'spanish', name: 'Spanish mackerel', hab: ['offshore'], season: [.9,1,1,.9,.7,.3,.2,.2,.3,.5,.7,.8], temp: [22,28], light: { dd: 1, day: .75, night: .1 }, tide: 'flow', dirty: -.2,
+   bait: ['trolled garfish or wolf herring', 'live slimy mackerel'], lure: ['bibbed minnows (deep divers)', 'skirted lures'],
+   rig: 'Wire trace with ganged 7/0–8/0 hooks; troll 5–7 knots.',
+   tip: 'Headland and wide reef edges at first light. Southern closed season 1–21 Feb and 1–21 Mar.',
+   closures: [{ state: 'QLD', from: '02-01', to: '02-21', note: 'Spanish mackerel southern closed season' }, { state: 'QLD', from: '03-01', to: '03-21', note: 'Spanish mackerel southern closed season' }],
+   qld: { min: 75, bag: 1, note: '4 per boat with 4+ people' }, nsw: { min: 75, bag: 5 } },
+ { id: 'schoolie', name: 'School mackerel', hab: ['bay'], season: [.4,.5,.6,.7,.9,1,1,.9,.7,.5,.4,.4], temp: [19,24], light: { dd: 1, day: .7, night: .2 }, tide: 'flow', dirty: -.1,
+   bait: ['whole pilchard', 'live herring'], lure: ['metal slugs', 'spoons'],
+   rig: 'Ganged hooks or short wire; drift pillies under a float.',
+   tip: 'Shipping channel beacons and bay reefs in winter.',
+   qld: { min: 50, bag: 10 }, nsw: { note: 'Not listed – general rules', v: false } },
+ { id: 'cobia', name: 'Cobia', hab: ['bay','offshore'], season: [.9,.9,.8,.6,.4,.3,.3,.3,.5,.7,.9,1], temp: [21,28], light: { dd: .9, day: .8, night: .3 }, tide: 'flow', dirty: 0,
+   bait: ['live bait (yakka, slimy)', 'whole squid'], lure: ['large soft plastics', 'bucktail jigs'],
+   rig: '60–80 lb leader, 7/0–8/0 circle hook.',
+   tip: 'Bay wrecks and beacons; follow rays and turtles.',
+   qld: { min: 75, bag: 2 }, nsw: { bag: 5, note: 'No size limit listed' } },
+ { id: 'king', name: 'Yellowtail kingfish', hab: ['offshore','rock'], season: [.4,.4,.5,.6,.8,.9,.9,.8,.7,.6,.5,.4], temp: [17,22], light: { dd: 1, day: .75, night: .2 }, tide: 'flow', dirty: 0,
+   bait: ['live yakka or slimy mackerel', 'whole squid'], lure: ['knife jigs', 'stickbaits'],
+   rig: '50–80 lb leader, 6/0–7/0 hook. Heavy drag near reef.',
+   tip: 'Pinnacles and headlands with current; cooler water years are best.',
+   qld: { min: 60, bag: 2 }, nsw: { min: 65, bag: 5 } },
+ { id: 'pearl', name: 'Pearl perch', hab: ['offshore'], season: [.5,.5,.6,.8,.9,1,1,.5,.8,.7,.6,.5], temp: [17,22], light: { dd: .9, day: .7, night: .7 }, tide: 'flow', dirty: 0,
+   bait: ['squid', 'pilchards', 'prawns'], lure: ['slow-pitch jigs', 'soft plastics'],
+   rig: 'Paternoster, 2 x 5/0 hooks, 30 lb leader; 50–80 m reef.',
+   tip: 'Wide reefs off the Sunshine and Gold Coast in winter.',
+   closures: [{ state: 'QLD', from: '07-15', to: '08-15', note: 'Snapper & pearl perch closed season' }],
+   qld: { min: 38, bag: 4 }, nsw: { min: 30, bag: 5 } },
+ { id: 'tera', name: 'Teraglin', hab: ['offshore'], season: [.5,.5,.6,.7,.8,.9,.9,.8,.7,.6,.5,.5], temp: [17,22], light: { dd: 1, day: .5, night: .9 }, tide: 'flow', dirty: 0,
+   bait: ['squid', 'pilchards', 'fish strips'], lure: ['soft plastics', 'micro jigs'],
+   rig: 'Paternoster, 4/0–5/0 hooks, 30 lb leader. Evenings over gravel and reef.',
+   tip: 'Evenings and night over wide reef; they school.',
+   qld: { min: 38, bag: 5 }, nsw: { min: 38, bag: 5 } },
+ { id: 'mud', name: 'Mud crab', hab: ['estuary'], season: [1,1,1,.8,.5,.3,.2,.2,.4,.7,.9,1], temp: [24,30], light: { dd: .8, day: .6, night: .9 }, tide: 'flow', dirty: .25,
+   bait: ['mullet frames', 'chicken carcass', 'fish heads'], lure: [],
+   rig: 'Pots or dillies (QLD: max 4 apparatus per person, tagged). Set along mangrove edges and creek mouths.',
+   tip: 'Bigger tides and the first flush after rain get them moving. Males only.',
+   qld: { min: 15, bag: 7, note: 'Width; males only; 14 per boat' }, nsw: { min: 8.5, bag: 5, note: 'Carapace length' } },
+ { id: 'sand', name: 'Blue swimmer crab', hab: ['bay','estuary'], season: [.7,.8,.9,.9,.8,.7,.6,.6,.6,.6,.6,.6], temp: [18,27], light: { dd: .8, day: .7, night: .8 }, tide: 'flow', dirty: 0,
+   bait: ['fish frames', 'chicken necks', 'pilchards'], lure: [],
+   rig: 'Dillies or pots on sand and weed edges, 3–10 m.',
+   tip: 'Moreton Bay sand and weed edges; check pots every tide change.',
+   qld: { min: 11.5, bag: 20, note: 'Width; no females' }, nsw: { min: 6.5, bag: 10, note: 'Carapace length' } },
+ { id: 'threadie', name: 'King threadfin', hab: ['estuary','bay'], season: [.9,1,1,.9,.7,.5,.4,.4,.5,.6,.7,.8], temp: [23,30], light: { dd: 1, day: .6, night: .8 }, tide: 'out', dirty: .2,
+   bait: ['live prawns', 'live mullet'], lure: ['5" paddle-tails', 'vibes', 'prawn imitations'],
+   rig: '30 lb leader, 4/0–5/0 hook, light jighead in current.',
+   tip: 'Brisbane and Logan rivers on the run-out; dirty water after a flush is good.',
+   qld: { min: 65, bag: 5 }, nsw: { note: 'Not listed – general rules', v: false } },
+ { id: 'barra', name: 'Barramundi', hab: ['estuary','dam'], season: [.7,1,1,.9,.6,.3,.2,.2,.4,.7,.9,.9], temp: [24,31], light: { dd: 1, day: .5, night: .9 }, tide: 'out', dirty: .15,
+   bait: ['live mullet', 'live prawns'], lure: ['shallow-diving hard-bodies', '4–6" paddle-tails', 'surface walkers'],
+   rig: '40–60 lb leader, 5/0–6/0 hook.',
+   tip: 'Rare in SEQ outside stocked waters. East-coast closed season 1 Nov – 31 Jan (no catch and release either).',
+   closures: [{ state: 'QLD', from: '11-01', to: '01-31', note: 'Barramundi east-coast closed season – do not target' }],
+   qld: { min: 58, max: 120, bag: 5 }, nsw: { note: 'Not listed – general rules', v: false } },
+ { id: 'bass', name: 'Australian bass', hab: ['dam','estuary'], season: [.9,.9,.8,.7,.5,.3,.3,.5,.8,1,1,.9], temp: [18,26], light: { dd: 1, day: .55, night: .7 }, tide: 'any', dirty: .05,
+   bait: ['live shrimp', 'crickets', 'small yabbies'], lure: ['spinnerbaits', 'lipless crankbaits', 'surface poppers at dawn', 'soft plastics on the drop'],
+   rig: '8–12 lb leader; lures most of the time. Dams need a SIPS permit.',
+   tip: 'Schooled fish on the sounder in winter; surface lures on summer evenings.',
+   closures: [{ state: 'QLD', from: '06-01', to: '08-31', water: 'tidal', note: 'Bass closed season in tidal waters' }, { state: 'NSW', from: '05-01', to: '08-31', water: 'tidal', note: 'Bass/estuary perch closed in rivers and estuaries' }],
+   qld: { min: 30, bag: 2 }, nsw: { bag: 2, note: 'Only 1 over 35 cm' } },
+ { id: 'goldie', name: 'Golden perch', hab: ['dam'], season: [.9,.9,.8,.6,.4,.3,.3,.4,.6,.8,1,1], temp: [20,28], light: { dd: 1, day: .6, night: .7 }, tide: 'any', dirty: .1,
+   bait: ['live shrimp', 'worms', 'yabbies'], lure: ['lipless crankbaits', 'spinnerbaits', 'deep-diving hard-bodies'],
+   rig: 'Running sinker to the hook or lures around timber; SIPS permit required.',
+   tip: 'Standing timber and points; good after warm rain.',
+   qld: { min: 30, bag: 5, v: false, note: 'Check freshwater limits page' }, nsw: { note: 'n/a' } },
+ { id: 'toga', name: 'Saratoga', hab: ['dam'], season: [.9,.9,.8,.6,.4,.2,.2,.3,.6,.8,.9,.9], temp: [22,30], light: { dd: 1, day: .6, night: .3 }, tide: 'any', dirty: -.1,
+   bait: ['live shrimp', 'insects'], lure: ['surface walkers', 'poppers', 'small hard-bodies under overhanging cover'],
+   rig: '15–20 lb leader; hard bony mouth so keep hooks sharp. Catch and release recommended.',
+   tip: 'Borumba is the SEQ stronghold; surface lures early on still summer mornings.',
+   qld: { note: 'Check freshwater limits page', v: false }, nsw: { note: 'n/a' } },
+ { id: 'tuna', name: 'Mac & longtail tuna', hab: ['bay','offshore','rock'], season: [.7,.8,.9,1,1,.8,.6,.5,.4,.4,.5,.6], temp: [21,27], light: { dd: .9, day: .85, night: .1 }, tide: 'flow', dirty: -.2,
+   bait: ['live pilchards'], lure: ['metal slugs matched to bait size', 'stickbaits', 'soft plastic jerk-shads'],
+   rig: '30–40 lb leader; fast retrieve through surface schools.',
+   tip: 'Watch for birds over bait balls in the bay and off headlands; approach upwind and drift in.',
+   qld: { bag: 20, note: 'Not listed – general limit 20' }, nsw: { note: 'Check page', v: false } }
+];
+
+// Tide preferences for structure: in|out|high|low|change|flow|any
+// tp: {port, hw, lw, ratio} from MSQ 2026 tidal planes (approx:true = estimated, not in tables)
+// zone: 'green' = known no-take zone (left out); 'check' = near zones, verify on the map
+const SPOTS = [
+ // ---- Cooloola / Noosa ----
+ { id: 'inskip', name: 'Inskip Point', state: 'QLD', type: 'beach', lat: -25.815, lon: 153.063, tide: 'change', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1, approx: true }, sp: ['tailor','whiting','flat','dart','jew','gt'], note: 'Point and channel edges; strong current. Great Sandy Marine Park – check zones.', zone: 'check' },
+ { id: 'rainbow', name: 'Rainbow Beach – Double Island Pt', state: 'QLD', type: 'beach', lat: -25.92, lon: 153.12, tide: 'in', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Read the gutters on low tide, fish them on the run-in. 4WD access.' },
+ { id: 'teewah', name: 'Teewah Beach (Noosa North Shore)', state: 'QLD', type: 'beach', lat: -26.25, lon: 153.07, tide: 'in', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Long surf beach with deep gutters; winter tailor.' },
+ { id: 'noosariv', name: 'Noosa River mouth', state: 'QLD', type: 'estuary', lat: -26.383, lon: 153.075, tide: 'out', tp: { port: 'MOOL', hw: 6, lw: 13, ratio: 0.79 }, sp: ['flat','bream','whiting','gt','jew','jack'], note: 'Sand flats, drop-offs and the river bends upstream.' },
+ { id: 'noosahead', name: 'Noosa headland rocks', state: 'QLD', type: 'rock', lat: -26.381, lon: 153.105, tide: 'change', tp: { port: 'NOOSA', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','bream','gt','tuna','luderick'], note: 'Exposed rock ledges – swell-sensitive.' },
+ // ---- Sunshine Coast ----
+ { id: 'maroochy', name: 'Maroochy River mouth', state: 'QLD', type: 'estuary', lat: -26.645, lon: 153.09, tide: 'out', tp: { port: 'MOOL', hw: 15, lw: 25, ratio: 0.9, approx: true }, sp: ['flat','bream','whiting','gt','jew'], note: 'Sand banks at the mouth; flathead on the run-out edges.' },
+ { id: 'mooloowall', name: 'Mooloolaba Spit wall', state: 'QLD', type: 'rock', lat: -26.683, lon: 153.133, tide: 'change', tp: { port: 'MOOL', hw: 0, lw: 0, ratio: 1 }, sp: ['bream','jew','gt','tailor','luderick'], note: 'River-mouth rock wall; jew at night on the change.' },
+ { id: 'cartwright', name: 'Point Cartwright', state: 'QLD', type: 'rock', lat: -26.68, lon: 153.14, tide: 'change', tp: { port: 'MOOL', hw: 0, lw: 0, ratio: 1 }, sp: ['tailor','bream','tuna','gt','snapper'], note: 'Headland rocks; watch the swell.' },
+ { id: 'calbar', name: 'Caloundra bar – Pumicestone Passage', state: 'QLD', type: 'estuary', lat: -26.8, lon: 153.14, tide: 'out', tp: { port: 'MOOL', hw: 30, lw: 40, ratio: 0.85, approx: true }, sp: ['flat','whiting','bream','gt','jew'], note: 'Sand flats and channels; flathead on the drop-offs.' },
+ { id: 'widecal', name: 'Wide Caloundra reefs', state: 'QLD', type: 'offshore', lat: -26.86, lon: 153.33, tide: 'flow', tp: { port: 'MOOL', hw: 0, lw: 0, ratio: 1 }, sp: ['snapper','pearl','tera','king','spanish','cobia'], note: 'Approximate area – use your own marks. Boat only.' },
+ // ---- Bribie / Moreton Bay north ----
+ { id: 'woorim', name: 'Woorim – Bribie ocean beach', state: 'QLD', type: 'beach', lat: -27.07, lon: 153.205, tide: 'in', tp: { port: 'BB', hw: -22, lw: -34, ratio: 0.79 }, sp: ['tailor','whiting','dart','jew','flat'], note: 'Gutters along the surf beach; north end is 4WD access.' },
+ { id: 'toorbul', name: 'Pumicestone Passage – Toorbul', state: 'QLD', type: 'estuary', lat: -27.03, lon: 153.1, tide: 'out', tp: { port: 'BB', hw: 30, lw: 20, ratio: 0.90 }, sp: ['flat','whiting','bream','jack','mud'], note: 'Weed beds and channels; mud crabs in the creeks.' },
+ { id: 'bongaree', name: 'Bongaree jetty', state: 'QLD', type: 'bay', lat: -27.083, lon: 153.158, tide: 'flow', tp: { port: 'BB', hw: 0, lw: -15, ratio: 0.86 }, sp: ['bream','flat','tailor','jew','sand'], note: 'Jetty and channel; strong tidal flow.' },
+ { id: 'scarb', name: 'Scarborough reef & harbour', state: 'QLD', type: 'bay', lat: -27.2, lon: 153.11, tide: 'flow', tp: { port: 'BB', hw: -7, lw: -7, ratio: 0.95 }, sp: ['snapper','sweetlip','bream','schoolie','sand'], note: 'Shallow reef off the point. Some reef nearby is green zone – check the map.', zone: 'check' },
+ { id: 'redjetty', name: 'Redcliffe jetty', state: 'QLD', type: 'bay', lat: -27.229, lon: 153.118, tide: 'flow', tp: { port: 'BB', hw: 0, lw: 0, ratio: 0.96 }, sp: ['bream','whiting','schoolie','flat','sweetlip'], note: 'Land-based jetty; berley helps.' },
+ { id: 'deepbend', name: 'Pine River – Deepwater Bend', state: 'QLD', type: 'estuary', lat: -27.3, lon: 153.04, tide: 'out', tp: { port: 'BB', hw: 13, lw: 41, ratio: 0.98 }, sp: ['flat','bream','threadie','jack','mud'], note: 'Deep bend and mangrove edges.' },
+ { id: 'shorny', name: 'Shorncliffe pier – Cabbage Tree Ck', state: 'QLD', type: 'bay', lat: -27.329, lon: 153.087, tide: 'in', tp: { port: 'BB', hw: -6, lw: -6, ratio: 0.99 }, sp: ['bream','whiting','flat','sand'], note: 'Pier and creek mouth.' },
+ { id: 'brisriv', name: 'Brisbane River mouth – Boat Passage', state: 'QLD', type: 'estuary', lat: -27.38, lon: 153.17, tide: 'out', tp: { port: 'BB', hw: 0, lw: 0, ratio: 1 }, sp: ['threadie','jew','flat','bream','jack'], note: 'Threadfin and jew country; rock walls and drop-offs.' },
+ // ---- Moreton Bay south / Redlands ----
+ { id: 'manly', name: 'Manly harbour walls', state: 'QLD', type: 'bay', lat: -27.455, lon: 153.19, tide: 'flow', tp: { port: 'BB', hw: 2, lw: 7, ratio: 1.03 }, sp: ['bream','flat','sand','snapper'], note: 'Harbour walls and channel; land-based.' },
+ { id: 'wellpt', name: 'Wellington Point – King Island', state: 'QLD', type: 'bay', lat: -27.47, lon: 153.245, tide: 'in', tp: { port: 'BB', hw: -6, lw: -3, ratio: 1.04 }, sp: ['whiting','flat','bream','sand'], note: 'Sand bar and weed flats; walk the bar on low.' },
+ { id: 'cleveland', name: 'Cleveland Point', state: 'QLD', type: 'bay', lat: -27.523, lon: 153.29, tide: 'flow', tp: { port: 'BB', hw: 13, lw: 16, ratio: 1.02 }, sp: ['bream','flat','whiting','snapper','sand','schoolie'], note: 'Point ledges and channel edges.' },
+ { id: 'rabybay', name: 'Raby Bay canals', state: 'QLD', type: 'estuary', lat: -27.51, lon: 153.27, tide: 'high', tp: { port: 'BB', hw: 1, lw: 1, ratio: 1.05 }, sp: ['bream','jack','flat','gt'], note: 'Canal pontoons and walls; jacks at night in summer.' },
+ { id: 'vicpt', name: 'Victoria Point – Coochiemudlo', state: 'QLD', type: 'bay', lat: -27.585, lon: 153.30, tide: 'in', tp: { port: 'BB', hw: 14, lw: 18, ratio: 1.04 }, sp: ['whiting','flat','bream','sand'], note: 'Flats and channel drop-offs.' },
+ { id: 'logan', name: 'Logan River mouth', state: 'QLD', type: 'estuary', lat: -27.70, lon: 153.34, tide: 'out', tp: { port: 'BB', hw: 40, lw: 55, ratio: 0.96 }, sp: ['threadie','flat','jack','mud','bream','jew'], note: 'Mangrove drains and the river bends.' },
+ { id: 'amity', name: 'Amity Point', state: 'QLD', type: 'bay', lat: -27.40, lon: 153.44, tide: 'flow', tp: { port: 'BB', hw: -40, lw: -54, ratio: 0.82 }, sp: ['bream','flat','tailor','jew','gt'], note: 'Fast water and deep edges. Zones nearby – check the map.', zone: 'check' },
+ { id: 'lookout', name: 'Point Lookout headland', state: 'QLD', type: 'rock', lat: -27.432, lon: 153.545, tide: 'change', tp: { port: 'BB', hw: -90, lw: -90, ratio: 0.73 }, sp: ['tailor','bream','tuna','gt','snapper','luderick'], note: 'Exposed rocks and green zones nearby – check both.', zone: 'check' },
+ { id: 'straddie', name: 'Main Beach – North Stradbroke', state: 'QLD', type: 'beach', lat: -27.50, lon: 153.52, tide: 'in', tp: { port: 'BB', hw: -90, lw: -90, ratio: 0.73 }, sp: ['tailor','dart','whiting','jew'], note: 'Long surf beach; 4WD permit needed.' },
+ { id: 'jumpinpin', name: 'Jumpinpin – Kalinga Bank', state: 'QLD', type: 'estuary', lat: -27.74, lon: 153.43, tide: 'out', tp: { port: 'BB', hw: -34, lw: -47, ratio: 0.68 }, sp: ['flat','whiting','bream','tailor','gt','jew'], note: 'Boat access; dangerous bar.' },
+ { id: 'jacobs', name: 'Jacobs Well – Tipplers', state: 'QLD', type: 'estuary', lat: -27.78, lon: 153.39, tide: 'out', tp: { port: 'BB', hw: 28, lw: 18, ratio: 0.78 }, sp: ['flat','whiting','bream','mud','sand'], note: 'Broadwater channels and weed flats.' },
+ { id: 'flinders', name: 'Flinders Reef', state: 'QLD', type: 'offshore', lat: -26.98, lon: 153.485, tide: 'flow', tp: { port: 'MOOL', hw: 0, lw: 0, ratio: 1 }, sp: ['snapper','tuna','spanish'], note: 'Marine national park (green) zone – no fishing.', zone: 'green' },
+ // ---- Gold Coast ----
+ { id: 'southstrad', name: 'South Stradbroke ocean beach', state: 'QLD', type: 'beach', lat: -27.86, lon: 153.43, tide: 'in', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['tailor','dart','whiting','jew'], note: 'Boat or ferry access; quiet gutters.' },
+ { id: 'seaway', name: 'Gold Coast Seaway walls', state: 'QLD', type: 'rock', lat: -27.94, lon: 153.43, tide: 'change', tp: { port: 'GCS', hw: 0, lw: 0, ratio: 1 }, sp: ['jew','gt','tailor','bream','luderick','flat'], note: 'Rock walls; jew on the night change. Strong current.' },
+ { id: 'runaway', name: 'Broadwater – Runaway Bay', state: 'QLD', type: 'estuary', lat: -27.91, lon: 153.405, tide: 'out', tp: { port: 'GCS', hw: 31, lw: 52, ratio: 0.86 }, sp: ['flat','whiting','bream','jack','sand'], note: 'Flats and channel drop-offs.' },
+ { id: 'nerang', name: 'Nerang River – Isle of Capri', state: 'QLD', type: 'estuary', lat: -28.00, lon: 153.42, tide: 'high', tp: { port: 'GCS', hw: 41, lw: 56, ratio: 0.85 }, sp: ['jack','flat','bream','gt','jew'], note: 'Canals and bridges; jacks at night.' },
+ { id: 'tally', name: 'Tallebudgera Creek', state: 'QLD', type: 'estuary', lat: -28.10, lon: 153.46, tide: 'out', tp: { port: 'GCS', hw: -10, lw: 0, ratio: 0.9, approx: true }, sp: ['flat','whiting','bream','jack','gt'], note: 'Creek mouth flats; busy in the day, better early.' },
+ { id: 'burleigh', name: 'Burleigh headland', state: 'QLD', type: 'rock', lat: -28.09, lon: 153.457, tide: 'change', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['tailor','bream','gt','tuna','luderick'], note: 'Rocks and surf break; swell-sensitive.' },
+ { id: 'palmreef', name: 'Palm Beach reef', state: 'QLD', type: 'offshore', lat: -28.12, lon: 153.50, tide: 'flow', tp: { port: 'GCS', hw: -20, lw: -20, ratio: 1 }, sp: ['snapper','spotty','spanish','cobia','tuna','sweetlip'], note: 'Approximate area; inshore reef 1–2 km off the beach.' },
+ { id: 'snapperrocks', name: 'Snapper Rocks – Point Danger', state: 'QLD', type: 'rock', lat: -28.164, lon: 153.55, tide: 'change', tp: { port: 'GCS', hw: -26, lw: -15, ratio: 1.10 }, sp: ['tailor','bream','gt','tuna','spotty','luderick'], note: 'Headland ledges; check swell and wind.' },
+ // ---- Northern NSW ----
+ { id: 'tweed', name: 'Tweed River walls', state: 'NSW', type: 'rock', lat: -28.17, lon: 153.555, tide: 'change', tp: { port: 'GCS', hw: -4, lw: 0, ratio: 0.89 }, sp: ['jew','bream','tailor','gt','luderick','flat'], note: 'Breakwalls; jew on night changes.' },
+ { id: 'fingal', name: 'Fingal Head', state: 'NSW', type: 'rock', lat: -28.20, lon: 153.573, tide: 'change', tp: { port: 'GCS', hw: 10, lw: 10, ratio: 0.92, approx: true }, sp: ['tailor','bream','luderick','gt','tuna'], note: 'Basalt headland; dangerous in big swell.' },
+ { id: 'kingscliff', name: 'Kingscliff beach', state: 'NSW', type: 'beach', lat: -28.26, lon: 153.58, tide: 'in', tp: { port: 'GCS', hw: 10, lw: 10, ratio: 0.92 }, sp: ['whiting','dart','tailor','bream','jew'], note: 'Beach gutters and Cudgen Creek mouth.' },
+ { id: 'brunswick', name: 'Brunswick Heads walls', state: 'NSW', type: 'rock', lat: -28.54, lon: 153.56, tide: 'change', tp: { port: 'GCS', hw: 6, lw: 6, ratio: 0.99 }, sp: ['bream','jew','flat','tailor','luderick'], note: 'Cape Byron Marine Park – check zones.', zone: 'check' },
+ { id: 'lennox', name: 'Seven Mile Beach – Lennox Head', state: 'NSW', type: 'beach', lat: -28.76, lon: 153.596, tide: 'in', tp: { port: 'GCS', hw: 5, lw: 5, ratio: 0.92, approx: true }, sp: ['tailor','dart','whiting','jew'], note: 'Long beach with good gutters; 4WD permit.' },
+ { id: 'ballina', name: 'Ballina – Richmond River walls', state: 'NSW', type: 'rock', lat: -28.875, lon: 153.59, tide: 'change', tp: { port: 'GCS', hw: 5, lw: 5, ratio: 0.92 }, sp: ['jew','bream','flat','tailor','luderick','gt'], note: 'Breakwalls. Ballina Shire is a declared rock-fishing lifejacket area.', lifejacket: true },
+ { id: 'evans', name: 'Evans Head – Evans River', state: 'NSW', type: 'estuary', lat: -29.11, lon: 153.43, tide: 'out', tp: { port: 'OCN' }, sp: ['flat','bream','whiting','jew','mud'], note: 'River and walls. Richmond Valley is a declared lifejacket area for rock fishing.', lifejacket: true },
+ { id: 'yamba', name: 'Yamba breakwall – Clarence mouth', state: 'NSW', type: 'rock', lat: -29.43, lon: 153.36, tide: 'change', tp: { port: 'OCN' }, sp: ['jew','bream','tailor','luderick','flat'], note: 'Big river mouth; jew country.' },
+ { id: 'angourie', name: 'Angourie Point', state: 'NSW', type: 'rock', lat: -29.48, lon: 153.365, tide: 'change', tp: { port: 'OCN' }, sp: ['tailor','bream','luderick','tuna','gt'], note: 'Exposed point; dangerous in swell.' },
+ { id: 'wooli', name: 'Wooli Wooli River', state: 'NSW', type: 'estuary', lat: -29.88, lon: 153.265, tide: 'out', tp: { port: 'OCN' }, sp: ['flat','bream','whiting','jew'], note: 'Solitary Islands Marine Park – check sanctuary zones.', zone: 'check' },
+ { id: 'coffs', name: 'Coffs Harbour jetty & breakwall', state: 'NSW', type: 'rock', lat: -30.305, lon: 153.145, tide: 'change', tp: { port: 'OCN' }, sp: ['bream','tailor','jew','tuna','luderick','spotty'], note: 'Solitary Islands Marine Park – check zones.', zone: 'check' },
+ { id: 'nambucca', name: 'Nambucca Heads breakwall', state: 'NSW', type: 'rock', lat: -30.645, lon: 153.01, tide: 'change', tp: { port: 'OCN' }, sp: ['bream','jew','flat','luderick','tailor'], note: 'River entrance walls.' },
+ { id: 'swr', name: 'South West Rocks – Trial Bay', state: 'NSW', type: 'rock', lat: -30.88, lon: 153.07, tide: 'change', tp: { port: 'OCN' }, sp: ['snapper','tailor','bream','king','tuna','luderick'], note: 'Breakwall and headlands; Fish Rock offshore.' },
+ { id: 'crescent', name: 'Crescent Head – Killick Creek', state: 'NSW', type: 'beach', lat: -31.19, lon: 152.98, tide: 'in', tp: { port: 'OCN' }, sp: ['whiting','dart','tailor','bream','flat'], note: 'Beach and creek mouth.' },
+ { id: 'plomer', name: 'Point Plomer', state: 'NSW', type: 'rock', lat: -31.30, lon: 152.99, tide: 'change', tp: { port: 'OCN' }, sp: ['tailor','bream','luderick','jew','snapper'], note: 'Rock platforms; Goolawah area. Southern end of coverage.' },
+ // ---- Stocked dams (SIPS permit) ----
+ { id: 'somerset', name: 'Somerset Dam', state: 'QLD', type: 'dam', lat: -27.05, lon: 152.58, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Big schools of bass in winter.', sips: true },
+ { id: 'wivenhoe', name: 'Wivenhoe Dam', state: 'QLD', type: 'dam', lat: -27.30, lon: 152.62, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Points and drop-offs.', sips: true },
+ { id: 'northpine', name: 'North Pine Dam (Lake Samsonvale)', state: 'QLD', type: 'dam', lat: -27.27, lon: 152.93, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Electric motors only on parts of the lake – check.', sips: true },
+ { id: 'baroon', name: 'Lake Baroon', state: 'QLD', type: 'dam', lat: -26.70, lon: 152.87, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Paddle craft only.', sips: true },
+ { id: 'borumba', name: 'Borumba Dam', state: 'QLD', type: 'dam', lat: -26.50, lon: 152.58, tide: 'any', sp: ['bass','goldie','toga'], note: 'SIPS permit. Saratoga in the timbered arms.', sips: true },
+ { id: 'maroon', name: 'Maroon Dam', state: 'QLD', type: 'dam', lat: -28.17, lon: 152.64, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit.', sips: true },
+ { id: 'hinze', name: 'Hinze Dam', state: 'QLD', type: 'dam', lat: -28.05, lon: 153.28, tide: 'any', sp: ['bass','goldie'], note: 'SIPS permit. Electric or paddle only.', sips: true }
+];
+const TYPES = { beach: 'Beach', rock: 'Rock', estuary: 'Estuary', bay: 'Bay & jetty', offshore: 'Offshore', dam: 'Dam' };
+/*DATA END*/
+
+/*ENGINE START*/
+// ============================================================
+// Tideline engine: pure functions, no DOM. Tested in node.
+// ============================================================
+const MIN = 60000, HOUR = 3600000, DAY = 86400000;
+const RAD = Math.PI / 180;
+
+// ---------- Sun & Moon (after V. Agafonkin's SunCalc, BSD) ----------
+const J1970 = 2440588, J2000 = 2451545, OBL = RAD * 23.4397;
+const toDays = t => t / DAY - 0.5 + J1970 - J2000;
+const raOf = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));
+const decOf = (l, b) => Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l));
+const sidereal = (d, lw) => RAD * (280.16 + 360.9856235 * d) - lw;
+const altOf = (H, phi, dec) => Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+const solarMeanAnomaly = d => RAD * (357.5291 + 0.98560028 * d);
+function eclipticLon(M) {
+  const C = RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+  return M + C + RAD * 102.9372 + Math.PI;
+}
+function sunCoords(d) { const L = eclipticLon(solarMeanAnomaly(d)); return { dec: decOf(L, 0), ra: raOf(L, 0) }; }
+function sunAlt(t, lat, lon) {
+  const d = toDays(t), c = sunCoords(d), H = sidereal(d, RAD * -lon) - c.ra;
+  return altOf(H, RAD * lat, c.dec) / RAD;
+}
+function moonCoords(d) {
+  const L = RAD * (218.316 + 13.176396 * d), M = RAD * (134.963 + 13.064993 * d), F = RAD * (93.272 + 13.22935 * d);
+  const l = L + RAD * 6.289 * Math.sin(M), b = RAD * 5.128 * Math.sin(F), dist = 385001 - 20905 * Math.cos(M);
+  return { ra: raOf(l, b), dec: decOf(l, b), dist };
+}
+function moonAlt(t, lat, lon) {
+  const d = toDays(t), c = moonCoords(d), H = sidereal(d, RAD * -lon) - c.ra;
+  let h = altOf(H, RAD * lat, c.dec);
+  h = h + RAD * 0.017 / Math.tan(h + RAD * 10.26 / (h / RAD + 5.10)); // refraction
+  return h / RAD;
+}
+// illuminated fraction 0..1, phase 0..1 (0 new, 0.5 full)
+function moonIllum(t) {
+  const d = toDays(t), s = sunCoords(d), m = moonCoords(d), sdist = 149598000;
+  const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+  const inc = Math.atan2(sdist * Math.sin(phi), m.dist - sdist * Math.cos(phi));
+  const angle = Math.atan2(Math.cos(s.dec) * Math.sin(s.ra - m.ra), Math.sin(s.dec) * Math.cos(m.dec) - Math.cos(s.dec) * Math.sin(m.dec) * Math.cos(s.ra - m.ra));
+  return { fraction: (1 + Math.cos(inc)) / 2, phase: 0.5 + 0.5 * inc * (angle < 0 ? -1 : 1) / Math.PI };
+}
+function phaseName(p) {
+  const n = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  return n[Math.round(p * 8) % 8];
+}
+// Scan a window at 5-minute steps for crossings and extremes.
+// Returns {sunrise, sunset, moonrise, moonset, transit (overhead), underfoot}
+function skyEvents(t0, t1, lat, lon) {
+  const step = 5 * MIN, out = { sunrise: [], sunset: [], moonrise: [], moonset: [], transit: [], underfoot: [] };
+  let ps = sunAlt(t0, lat, lon), pm = moonAlt(t0, lat, lon), pm2 = moonAlt(t0 - step, lat, lon);
+  for (let t = t0 + step; t <= t1; t += step) {
+    const s = sunAlt(t, lat, lon), m = moonAlt(t, lat, lon);
+    const SH = -0.833, MH = 0.133;
+    if (ps < SH && s >= SH) out.sunrise.push(t - step * (s - SH) / (s - ps));
+    if (ps >= SH && s < SH) out.sunset.push(t - step * (SH - s) / (ps - s));
+    if (pm < MH && m >= MH) out.moonrise.push(t - step * (m - MH) / (m - pm));
+    if (pm >= MH && m < MH) out.moonset.push(t - step * (MH - m) / (pm - m));
+    if (pm > pm2 && pm >= m) out.transit.push(t - step + parabolicOffset(pm2, pm, m) * step);
+    if (pm < pm2 && pm <= m) out.underfoot.push(t - step + parabolicOffset(pm2, pm, m) * step);
+    pm2 = pm; pm = m; ps = s;
+  }
+  return out;
+}
+function parabolicOffset(a, b, c) { const den = a - 2 * b + c; return den === 0 ? 0 : 0.5 * (a - c) / den; }
+
+// ---------- Tides ----------
+// Turning points from an evenly sampled series (times ms, heights m).
+function tideEvents(times, h) {
+  const ev = [];
+  for (let i = 1; i < h.length - 1; i++) {
+    if (h[i] == null || h[i - 1] == null || h[i + 1] == null) continue;
+    const hi = h[i] >= h[i - 1] && h[i] > h[i + 1], lo = h[i] <= h[i - 1] && h[i] < h[i + 1];
+    if (!hi && !lo) continue;
+    const dt = times[i + 1] - times[i], off = parabolicOffset(h[i - 1], h[i], h[i + 1]);
+    const den = h[i - 1] - 2 * h[i] + h[i + 1];
+    const peak = h[i] - (h[i - 1] - h[i + 1]) * off / 4;
+    ev.push({ t: times[i] + off * dt, h: den === 0 ? h[i] : peak, type: hi ? 'H' : 'L' });
+  }
+  // remove tiny wiggles (< 8 cm between neighbours)
+  for (let k = ev.length - 2; k >= 0; k--) {
+    if (ev[k + 1] && Math.abs(ev[k + 1].h - ev[k].h) < 0.08) ev.splice(k, 2);
+  }
+  return ev.filter((e, i) => i === 0 || e.type !== ev[i - 1].type);
+}
+// Turn ocean model events into standard-port events: shift by lag, rescale.
+function portFromModel(oceanEv, port) {
+  if (!oceanEv.length) return [];
+  const mean = oceanEv.reduce((s, e) => s + e.h, 0) / oceanEv.length;
+  const ranges = [];
+  for (let i = 1; i < oceanEv.length; i++) ranges.push(Math.abs(oceanEv[i].h - oceanEv[i - 1].h));
+  ranges.sort((a, b) => a - b);
+  const springModel = ranges[Math.floor(ranges.length * 0.9)] || 1;
+  const k = port.spring / springModel;
+  return oceanEv.map(e => ({ t: e.t + (e.type === 'H' ? port.lagH : port.lagL) * MIN, h: port.msl + (e.h - mean) * k, type: e.type }));
+}
+// Secondary place from standard port: time differences + ratio about MSL.
+function placeFromPort(portEv, port, tp) {
+  const msl = tp.msl != null ? tp.msl : port.msl;
+  return portEv.map(e => ({ t: e.t + (e.type === 'H' ? tp.hw : tp.lw) * MIN, h: msl + (e.h - port.msl) * tp.ratio, type: e.type }))
+    .sort((a, b) => a.t - b.t);
+}
+// State of the tide at time t.
+function tideAt(ev, t, spring) {
+  let i = 0; while (i < ev.length - 1 && ev[i + 1].t <= t) i++;
+  const a = ev[i], b = ev[i + 1];
+  if (!a || !b || t < a.t) return null;
+  const frac = (t - a.t) / (b.t - a.t);
+  const h = a.h + (b.h - a.h) * (1 - Math.cos(Math.PI * frac)) / 2;
+  const rising = b.h > a.h, range = Math.abs(b.h - a.h);
+  const strength = Math.min(1.2, range / (spring || 1.5));
+  let stage;
+  if (frac < 0.12) stage = rising ? 'Low slack' : 'High slack';
+  else if (frac > 0.88) stage = rising ? 'Top of the tide' : 'Bottom of the tide';
+  else stage = (rising ? 'Run-in' : 'Run-out') + (frac < 0.4 ? ' (early)' : frac > 0.65 ? ' (late)' : ' (peak flow)');
+  return { h, frac, rising, range, strength, stage, flow: Math.sin(Math.PI * frac), prev: a, next: b };
+}
+// How well a tide state suits a preference.
+function tidePrefScore(pref, s) {
+  if (!s) return 0.5;
+  const nearHigh = s.rising ? s.frac : 1 - s.frac, nearLow = 1 - nearHigh;
+  const ch = Math.max(nearHigh, nearLow);
+  switch (pref) {
+    case 'in': return s.rising ? 0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, s.frac * 1.15)) : 0.2;
+    case 'out': return !s.rising ? 0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, s.frac * 1.15)) : 0.2;
+    case 'high': return 0.2 + 0.8 * nearHigh * nearHigh;
+    case 'low': return 0.2 + 0.8 * nearLow * nearLow;
+    case 'change': return 0.25 + 0.75 * Math.pow(ch, 3);
+    case 'flow': return 0.2 + 0.8 * s.flow;
+    default: return 0.6;
+  }
+}
+function tideClass(s) { if (!s) return 'n/a'; if (s.frac < 0.15 || s.frac > 0.85) return (s.rising === (s.frac > 0.5)) ? 'high' : 'low'; return s.rising ? 'in' : 'out'; }
+
+// ---------- Cached date formatters (constructing Intl objects is slow) ----------
+const _dtf = {};
+function dtf(tz, o) { const k = tz + JSON.stringify(o); return _dtf[k] || (_dtf[k] = new Intl.DateTimeFormat(o.locale || 'en-AU', { timeZone: tz, ...o, locale: undefined })); }
+const _md = new Map();
+// ---------- Rules ----------
+function mmdd(t, tz) {
+  const hk = tz + Math.floor(t / HOUR); let v = _md.get(hk);
+  if (!v) { const p = dtf(tz, { month: '2-digit', day: '2-digit' }).formatToParts(new Date(t)); v = p.find(x => x.type === 'month').value + '-' + p.find(x => x.type === 'day').value; _md.set(hk, v); }
+  return v;
+}
+function inRange(md, from, to) { return from <= to ? (md >= from && md <= to) : (md >= from || md <= to); }
+function closureFor(sp, state, t, tz, water) {
+  for (const c of (sp.closures || [])) {
+    if (c.state !== state) continue;
+    if (c.water && water && c.water !== water) continue;
+    if (inRange(mmdd(t, tz), c.from, c.to)) return c;
+  }
+  return null;
+}
+
+// ---------- Factor scores ----------
+function seasonScore(sp, t, tz) {
+  const m = +mmdd(t, tz).slice(0, 2) - 1;
+  return sp.season[m];
+}
+function tempScore(sp, sst) {
+  if (sst == null || isNaN(sst)) return 0.6;
+  const [lo, hi] = sp.temp;
+  if (sst >= lo && sst <= hi) return 1;
+  const d = sst < lo ? lo - sst : sst - hi;
+  return Math.max(0.1, 1 - d / 3.5);
+}
+function lightScore(sp, t, sky, cloud) {
+  const near = arr => arr.reduce((m, x) => Math.min(m, Math.abs(t - x)), Infinity);
+  const dr = near(sky.sunrise), ds = near(sky.sunset);
+  const d = Math.min(dr, ds);
+  if (d <= 75 * MIN) return { v: sp.light.dd * (1 - 0.25 * d / (75 * MIN)) + 0.0, k: dr < ds ? 'Dawn' : 'Dusk' };
+  const isDay = sky.sunAltNow > 0;
+  if (isDay) return { v: Math.min(1, sp.light.day + (cloud > 70 ? 0.15 : 0)), k: 'Day' };
+  return { v: sp.light.night, k: 'Night' };
+}
+function pressureScore(p, p3, p24) {
+  if (p == null || p3 == null) return { v: 0.6, k: 'No data' };
+  const d3 = p - p3, d24 = p24 == null ? 0 : p - p24;
+  if (d24 > 5 || d3 > 1.5) return { v: 0.3, k: 'Rising fast (post-front)' };
+  if (d3 < -1.2) return { v: 0.85, k: 'Falling fast (front coming)' };
+  if (d3 < -0.3) return { v: 1, k: 'Falling slowly' };
+  if (d3 > 0.5) return { v: 0.55, k: 'Rising' };
+  if (p > 1024) return { v: 0.6, k: 'High and steady' };
+  if (p < 1004) return { v: 0.6, k: 'Low and steady' };
+  return { v: 0.75, k: 'Steady' };
+}
+function windScore(ws, type) {
+  if (ws == null) return 0.7;
+  const shelter = type === 'estuary' || type === 'dam' ? 8 : 0;
+  const w = Math.max(0, ws - shelter);
+  if (w < 12) return 1; if (w < 20) return 0.8; if (w < 28) return 0.55; if (w < 36) return 0.3; return 0.1;
+}
+function moonScore(t, sky, illum) {
+  const near = arr => arr.reduce((m, x) => Math.min(m, Math.abs(t - x)), Infinity);
+  const major = Math.min(near(sky.transit), near(sky.underfoot)), minor = Math.min(near(sky.moonrise), near(sky.moonset));
+  let v = 0.35, k = 'Outside solunar periods';
+  if (major <= 60 * MIN) { v = 1; k = 'Solunar major period'; }
+  else if (minor <= 30 * MIN) { v = 0.75; k = 'Solunar minor period'; }
+  const syz = Math.abs(illum.fraction - 0.5) * 2; // 1 at new/full
+  v = Math.min(1, v + 0.15 * syz);
+  return { v, k };
+}
+// Evidence weights. Tide/season/temp/light are well supported; moon is weak.
+const WEIGHTS = { season: 0.22, tide: 0.24, temp: 0.14, light: 0.16, pressure: 0.10, wind: 0.08, moon: 0.06 };
+const WEIGHT_NOTE = {
+  season: 'Strong evidence: runs and spawning aggregations',
+  tide: 'Strong evidence: current moves bait and positions fish',
+  temp: 'Strong evidence: each species has a comfort range',
+  light: 'Good evidence: low light lifts feeding in most species',
+  pressure: 'Moderate evidence: falling pressure before fronts',
+  wind: 'Fishability: wind and chop',
+  moon: 'Weak evidence: solunar periods, kept light'
+};
+
+// Personal adjustment from the catch log (>=30 catches of a species).
+function learnedTide(log, spId) {
+  const c = log.filter(x => x.sp === spId && x.tc && x.tc !== 'n/a');
+  if (c.length < 30) return null;
+  const h = { in: 0, out: 0, high: 0, low: 0 };
+  c.forEach(x => h[x.tc] = (h[x.tc] || 0) + 1);
+  return { n: c.length, share: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, v / c.length])) };
+}
+
+// Score one hour for one species at one spot.
+// ctx: {sp, spot, t, tide (tideAt result), sky, illum, wx:{p,p3,p24,ws,cloud,rain48}, sst, learned}
+function scoreHour(ctx) {
+  const { sp, spot, t } = ctx, w = { ...WEIGHTS }, f = {};
+  const isDam = spot.type === 'dam';
+  f.season = { v: seasonScore(sp, t, spot.tz), k: 'Month' };
+  f.temp = { v: tempScore(sp, ctx.sst), k: ctx.sst == null ? 'No water temp' : ctx.sst.toFixed(1) + '°C' + (isDam ? ' (air proxy)' : '') };
+  f.light = lightScore(sp, t, ctx.sky, ctx.wx.cloud);
+  f.pressure = pressureScore(ctx.wx.p, ctx.wx.p3, ctx.wx.p24);
+  f.wind = { v: windScore(ctx.wx.ws, spot.type), k: ctx.wx.ws == null ? '–' : Math.round(ctx.wx.ws) + ' km/h' };
+  f.moon = moonScore(t, ctx.sky, ctx.illum);
+  if (isDam || !ctx.tide) { f.tide = { v: 0.65, k: isDam ? 'No tide (dam)' : 'No tide data' }; }
+  else {
+    const prefs = [sp.tide]; if (spot.tide && spot.tide !== 'any') prefs.push(spot.tide);
+    let v = prefs.reduce((s, p) => s + tidePrefScore(p, ctx.tide), 0) / prefs.length;
+    v *= 0.78 + 0.22 * Math.min(1, ctx.tide.strength / 0.75);
+    if (spot.type === 'offshore') v = 0.5 + 0.5 * v; // current matters less on wide reefs
+    if (ctx.learned) { const sh = ctx.learned.share[tideClass(ctx.tide)] || 0; v = 0.6 * v + 0.4 * Math.min(1, sh * 2.5); }
+    f.tide = { v, k: ctx.tide.stage };
+  }
+  // water clarity after rain
+  const dirty = (ctx.wx.rain48 || 0) > 25 && (spot.type === 'estuary' || spot.type === 'dam');
+  // Weighted geometric mean: one poor factor (wrong tide, cold water) pulls the hour down.
+  let lg = 0, wsum = 0;
+  for (const k in w) { if (!w[k] || !f[k]) continue; lg += w[k] * Math.log(Math.max(0.05, f[k].v)); wsum += w[k]; }
+  let g = Math.exp(lg / wsum);
+  if (dirty) g = Math.max(0.05, Math.min(1, g + (sp.dirty || 0) * 0.5));
+  // Stretch so a typical hour sits near 40-55 and only stacked factors reach 80+.
+  let score = Math.max(0, Math.min(1, (g - 0.38) / 0.58));
+  return { score: Math.round(score * 100), f, w, dirty };
+}
+
+// ---------- Safety (rock & beach) ----------
+function safety(spot, m, ws) {
+  if (spot.type !== 'rock' && spot.type !== 'beach') return null;
+  if (!m || m.hs == null) return { level: 'unknown', text: 'No swell data – check conditions on arrival' };
+  const hs = m.hs, tp = m.tp || 8, power = hs * hs * tp;
+  let level = 'ok', why = [];
+  if (spot.type === 'rock') {
+    if (hs >= 2 || power >= 30 || (ws || 0) >= 35) { level = 'no-go'; why.push('swell ' + hs.toFixed(1) + ' m @ ' + Math.round(tp) + ' s'); }
+    else if (hs >= 1.3 || power >= 16 || (ws || 0) >= 25) { level = 'caution'; why.push('swell ' + hs.toFixed(1) + ' m @ ' + Math.round(tp) + ' s'); }
+  } else {
+    if (hs >= 2.8 || (ws || 0) >= 40) { level = 'no-go'; why.push('surf ' + hs.toFixed(1) + ' m'); }
+    else if (hs >= 1.8 || (ws || 0) >= 30) { level = 'caution'; why.push('surf ' + hs.toFixed(1) + ' m'); }
+  }
+  if ((ws || 0) >= 25) why.push('wind ' + Math.round(ws) + ' km/h');
+  const txt = level === 'no-go' ? 'No-go: ' + why.join(', ') : level === 'caution' ? 'Caution: ' + why.join(', ') : 'Swell ' + hs.toFixed(1) + ' m @ ' + Math.round(tp) + ' s – workable';
+  return { level, text: txt };
+}
+
+// ---------- Bait & lure advice ----------
+function advice(sp, ctx) {
+  const lowLight = ctx.light === 'Dawn' || ctx.light === 'Dusk' || ctx.light === 'Night';
+  const dirty = ctx.dirty, out = [];
+  out.push({ k: 'Bait', v: sp.bait.join(', ') });
+  if (sp.lure.length) {
+    let col = 'natural colours (pearl, ghost, prawn)';
+    if (dirty) col = 'dark or loud colours (black, motor-oil, gold, chartreuse) and add scent';
+    else if (lowLight) col = 'dark silhouettes (black, purple) or glow; slower retrieve';
+    else if (ctx.cloud > 70) col = 'brighter colours (pink, chartreuse) under cloud';
+    out.push({ k: 'Lures', v: sp.lure.join(', ') });
+    out.push({ k: 'Colour', v: col });
+  }
+  out.push({ k: 'Rig', v: sp.rig });
+  if (sp.tip) out.push({ k: 'Tip', v: sp.tip });
+  return out;
+}
+
+// ---------- Geometry ----------
+function haversineKm(a, b) {
+  const dLat = (b[0] - a[0]) * RAD, dLon = (b[1] - a[1]) * RAD;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(s));
+}
+function pointInRing(pt, ring) { // pt [lon,lat]
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if (((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function pointInGeom(pt, g) {
+  if (!g) return false;
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  return polys.some(p => pointInRing(pt, p[0]) && !p.slice(1).some(h => pointInRing(pt, h)));
+}
+
+// ---------- Find best windows from an hourly score series ----------
+// Peak-centred windows: take the best hour, grow while within 8 points of it
+// (max 5 h), mark used, repeat. Returns windows sorted by time.
+function windows(series, minScore) {
+  const used = new Array(series.length).fill(false), out = [];
+  const order = series.map((s, i) => i).filter(i => series[i].score >= minScore).sort((a, b) => series[b].score - series[a].score);
+  for (const i of order) {
+    if (used[i]) continue;
+    const pk = series[i], lim = Math.max(minScore, pk.score - 8);
+    let a = i, b = i;
+    while (b - a < 4) {
+      const l = a - 1, r = b + 1;
+      const okL = l >= 0 && !used[l] && series[l].score >= lim, okR = r < series.length && !used[r] && series[r].score >= lim;
+      if (!okL && !okR) break;
+      if (okR && (!okL || series[r].score >= series[l].score)) b = r; else a = l;
+    }
+    for (let k = a; k <= b; k++) used[k] = true;
+    out.push({ t0: series[a].t, t1: series[b].t + HOUR, peak: pk });
+  }
+  return out.sort((x, y) => x.t0 - y.t0);
+}
+
+if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = { dtf, MIN, HOUR, DAY, sunAlt, moonAlt, moonIllum, phaseName, skyEvents, tideEvents, portFromModel, placeFromPort, tideAt, tidePrefScore, tideClass, closureFor, seasonScore, tempScore, pressureScore, scoreHour, safety, advice, haversineKm, pointInGeom, windows, learnedTide, mmdd };
+/*ENGINE END*/
+
+</script>
+<script>
+{
+// ============================================================
+// Storage (IndexedDB key/value with in-memory fallback)
+// ============================================================
+const KV = (() => {
+  let dbp = null; const mem = {};
+  function db() {
+    if (dbp) return dbp;
+    dbp = new Promise((res) => { try { const r = indexedDB.open('tideline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } });
+    return dbp;
+  }
+  return {
+    async get(k) { const d = await db(); if (!d) return mem[k]; return new Promise(res => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(mem[k]); } catch (e) { res(mem[k]); } }); },
+    async set(k, v) { mem[k] = v; const d = await db(); if (!d) return; return new Promise(res => { try { const tx = d.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } }); }
+  };
+})();
+
+const TZ = s => s.state === 'NSW' ? 'Australia/Sydney' : 'Australia/Brisbane';
+SPOTS.forEach(s => { s.tz = TZ(s); });
+const SPM = Object.fromEntries(SPECIES.map(s => [s.id, s]));
+const fmtT = (t, tz) => dtf(tz, { hour: 'numeric', minute: '2-digit' }).format(new Date(t)).replace(/\s/g, '').toLowerCase();
+const fmtD = (t, tz) => dtf(tz, { weekday: 'short', day: 'numeric' }).format(new Date(t));
+const dayKey = (t, tz) => dtf(tz, { locale: 'en-CA', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Model held outside Alpine (large, non-reactive)
+const M = { raw: null, ports: {}, portSrc: {}, msq: {}, spot: {}, zones: [], log: [] };
+
+// ============================================================
+// Fetching
+// ============================================================
+const OM_W = 'https://api.open-meteo.com/v1/forecast';
+const OM_M = 'https://marine-api.open-meteo.com/v1/marine';
+async function getJSON(url, ms = 20000) {
+  const c = new AbortController(); const tm = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status + ' ' + url); return await r.json(); } finally { clearTimeout(tm); }
+}
+const r3 = x => Math.round(x * 1000) / 1000;
+async function fetchForecast() {
+  const lat = SPOTS.map(s => r3(s.lat)).join(','), lon = SPOTS.map(s => r3(s.lon)).join(',');
+  const wurl = `${OM_W}?latitude=${lat}&longitude=${lon}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,temperature_2m&past_days=3&forecast_days=8&timeformat=unixtime&timezone=GMT`;
+  const sea = SPOTS.filter(s => s.type !== 'dam');
+  const pk = Object.keys(PORTS);
+  const mlat = sea.map(s => r3(s.lat)).concat(pk.map(k => PORTS[k].lat)).join(','), mlon = sea.map(s => r3(s.lon)).concat(pk.map(k => PORTS[k].lon)).join(',');
+  const murl = `${OM_M}?latitude=${mlat}&longitude=${mlon}&hourly=wave_height,wave_period,wave_direction,sea_surface_temperature,sea_level_height_msl&past_days=3&forecast_days=8&timeformat=unixtime&timezone=GMT&cell_selection=sea`;
+  const [w, m] = await Promise.all([getJSON(wurl, 30000), getJSON(murl, 30000)]);
+  const W = Array.isArray(w) ? w : [w], Mr = Array.isArray(m) ? m : [m];
+  const raw = { at: Date.now(), wx: {}, mar: {}, port: {} };
+  SPOTS.forEach((s, i) => raw.wx[s.id] = W[i] && W[i].hourly);
+  sea.forEach((s, i) => raw.mar[s.id] = Mr[i] && Mr[i].hourly);
+  pk.forEach((k, i) => raw.port[k] = Mr[sea.length + i] && Mr[sea.length + i].hourly);
+  return raw;
+}
+
+// Official MSQ predicted high/low from Queensland open data (CKAN). Best effort.
+const CKAN = 'https://www.data.qld.gov.au/api/3/action/';
+async function fetchMSQ(portName, year) {
+  const ps = await getJSON(CKAN + 'package_search?rows=20&q=' + encodeURIComponent('"' + portName + '" tide predicted high low'));
+  const pkg = (ps.result.results || []).find(p => new RegExp('^' + portName, 'i').test(p.title) && /high\/?\s*low/i.test(p.title));
+  if (!pkg) throw new Error('no MSQ dataset for ' + portName);
+  const res = pkg.resources.find(r => String(r.name).includes(year) && (r.datastore_active || /csv/i.test(r.format)));
+  if (!res) throw new Error('no ' + year + ' resource');
+  let rows = [];
+  if (res.datastore_active) {
+    const d = await getJSON(CKAN + 'datastore_search?limit=3000&resource_id=' + res.id);
+    rows = d.result.records.map(r => Object.values(r).filter(v => v !== null).map(String));
+  } else {
+    const txt = await (await fetch(res.url)).text();
+    rows = txt.split(/\r?\n/).map(l => l.split(/[,\t]/));
+  }
+  return parseHiLo(rows);
+}
+function parseHiLo(rows) {
+  const ev = [];
+  for (const r of rows) {
+    const s = r.join(' ');
+    let m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\D+(\d{1,2}):(\d{2})/) || s.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (!m) continue;
+    let Y, Mo, D, h, mi;
+    if (m[0].includes('/')) { D = +m[1]; Mo = +m[2]; Y = +m[3]; h = +m[4]; mi = +m[5]; } else { Y = +m[1]; Mo = +m[2]; D = +m[3]; h = +m[4]; mi = +m[5]; }
+    const nums = r.map(x => x.trim()).filter(x => /^-?\d+\.\d+$/.test(x)).map(Number).filter(v => v > -1.5 && v < 6);
+    if (!nums.length) continue;
+    const t = Date.UTC(Y, Mo - 1, D, h - 10, mi); // MSQ times are AEST
+    const type = /\b(high|hw|h)\b/i.test(s) ? 'H' : /\b(low|lw|l)\b/i.test(s) ? 'L' : null;
+    ev.push({ t, h: nums[nums.length - 1], type });
+  }
+  ev.sort((a, b) => a.t - b.t);
+  ev.forEach((e, i) => { if (!e.type) { const p = ev[i - 1], n = ev[i + 1]; e.type = ((p ? e.h > p.h : true) && (n ? e.h > n.h : true)) ? 'H' : 'L'; } });
+  if (ev.length < 100) throw new Error('could not parse MSQ data');
+  return ev;
+}
+
+// Green / sanctuary zones (best effort, cached 30 days)
+async function fetchZones() {
+  const q = (base, where, env) => `${base}/query?where=${encodeURIComponent(where)}&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0002&f=geojson`;
+  const urls = [
+    q('https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Boundaries/AdminBoundariesFramework/MapServer/68', "zone_type='Marine National Park Zone'", '152.9,-27.95,153.75,-26.75'),
+    q('https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Environment/EnvironmentallySensitiveAreasCategoryA/MapServer/150', '1=1', '152.9,-26.75,153.4,-25.6'),
+    q('https://spatial.industry.nsw.gov.au/arcgis/rest/services/Exploration_Portal/Conservation_Areas/MapServer/2', "ZONE_TYPE LIKE '%Sanctuary%'", '152.8,-31.5,153.8,-28.1')
+  ];
+  const out = [];
+  const res = await Promise.allSettled(urls.map(u => getJSON(u, 30000)));
+  res.forEach((r, i) => {
+    if (r.status !== 'fulfilled' || !r.value.features) return;
+    r.value.features.forEach(f => {
+      const p = JSON.stringify(f.properties || {});
+      if (i === 1 && !/national park/i.test(p)) return;
+      out.push({ g: f.geometry, name: (f.properties && (f.properties.zone_name || f.properties.NAME || f.properties.feature)) || 'No-take zone' });
+    });
+  });
+  return out;
+}
+
+// ============================================================
+// Model build
+// ============================================================
+function seriesAt(h, key, i) { return h && h[key] ? h[key][i] : null; }
+function buildModel() {
+  const raw = M.raw; if (!raw) return;
+  // standard ports: model always (for the tide check), MSQ official when available
+  M.modelPorts = {};
+  for (const k in PORTS) {
+    const h = raw.port[k];
+    M.modelPorts[k] = h && h.sea_level_height_msl ? portFromModel(tideEvents(h.time.map(x => x * 1000), h.sea_level_height_msl), PORTS[k]) : [];
+    if (M.msq[k] && M.msq[k].length) { M.ports[k] = M.msq[k]; M.portSrc[k] = 'MSQ official predictions'; }
+    else { M.ports[k] = M.modelPorts[k]; M.portSrc[k] = 'Modelled (Open-Meteo) + MSQ offsets'; }
+  }
+  const now = Date.now();
+  for (const s of SPOTS) {
+    const w = raw.wx[s.id]; if (!w) continue;
+    const T = w.time.map(x => x * 1000), mar = raw.mar[s.id];
+    const o = { T, w, mar, tides: [], spring: 1.5, sky: null, green: s.zone === 'green' };
+    // tides
+    if (s.type !== 'dam' && s.tp) {
+      if (s.tp.port === 'OCN') {
+        if (mar && mar.sea_level_height_msl) {
+          const ev = tideEvents(mar.time.map(x => x * 1000), mar.sea_level_height_msl);
+          o.tides = portFromModel(ev, { lagH: 0, lagL: 0, msl: 0.9, spring: 1.3 }); o.spring = 1.3; o.tideSrc = 'Modelled tide (Open-Meteo), approximate – check BOM/MHL tables';
+        }
+      } else {
+        const P = PORTS[s.tp.port];
+        o.tides = placeFromPort(M.ports[s.tp.port] || [], P, s.tp); o.spring = P.spring * s.tp.ratio;
+        o.tideSrc = (M.portSrc[s.tp.port] || '') + ' – based on ' + P.name + ' ' + sign(s.tp.hw) + ' min (HW) / ' + sign(s.tp.lw) + ' min (LW)' + (s.tp.approx ? ', offset estimated' : '');
+      }
+    }
+    // sky over the whole window
+    o.sky = skyEvents(T[0] - 6 * HOUR, T[T.length - 1] + 6 * HOUR, s.lat, s.lon);
+    // zones
+    if (!o.green && M.zones.length) o.green = M.zones.some(z => pointInGeom([s.lon, s.lat], z.g));
+    // dam water temp proxy: 72 h mean air temp
+    o.idx0 = T.findIndex(t => t >= now - HOUR);
+    M.spot[s.id] = o;
+  }
+  scoreAll();
+}
+function sign(n) { return (n >= 0 ? '+' : '') + n; }
+function wxAt(o, i) {
+  const w = o.w, p = seriesAt(w, 'pressure_msl', i);
+  let rain48 = 0; for (let j = Math.max(0, i - 48); j <= i; j++) rain48 += (w.precipitation[j] || 0);
+  return { p, p3: i >= 3 ? w.pressure_msl[i - 3] : null, p24: i >= 24 ? w.pressure_msl[i - 24] : null, ws: w.wind_speed_10m[i], gust: w.wind_gusts_10m[i], cloud: w.cloud_cover[i], rain48, air: w.temperature_2m[i] };
+}
+function marAt(o, t) {
+  const m = o.mar; if (!m) return null;
+  const i = Math.round((t / 1000 - m.time[0]) / 3600); if (i < 0 || i >= m.time.length) return null;
+  return { hs: m.wave_height[i], tp: m.wave_period[i], sst: m.sea_surface_temperature[i] };
+}
+function sstFor(s, o, i) {
+  if (s.type === 'dam') { let a = 0, n = 0; for (let j = Math.max(0, i - 72); j <= i; j++) { if (o.w.temperature_2m[j] != null) { a += o.w.temperature_2m[j]; n++; } } return n ? a / n + 1.5 : null; }
+  const m = marAt(o, o.T[i]); return m ? m.sst : null;
+}
+function waterOf(s) { return s.type === 'dam' ? 'fresh' : 'tidal'; }
+function scoreAll() {
+  const log = M.log;
+  const learned = Object.fromEntries(SPECIES.map(sp => [sp.id, learnedTide(log, sp.id)]));
+  for (const s of SPOTS) {
+    const o = M.spot[s.id]; if (!o) continue;
+    o.series = {};
+    const i0 = Math.max(0, o.idx0), i1 = Math.min(o.T.length, i0 + 24 * 7);
+    // per-hour context shared by every species at this spot
+    const H = [];
+    for (let i = i0; i < i1; i++) {
+      const t = o.T[i] + 30 * MIN; // centre of hour
+      H.push({ i, t, tide: o.tides.length ? tideAt(o.tides, t, o.spring) : null, sky: { ...o.sky, sunAltNow: sunAlt(t, s.lat, s.lon) }, illum: moonIllum(t), wx: wxAt(o, i), sst: sstFor(s, o, i) });
+    }
+    for (const spId of s.sp) {
+      const sp = SPM[spId], arr = [];
+      for (const h of H) {
+        const closed = closureFor(sp, s.state, h.t, s.tz, waterOf(s));
+        if (closed) { arr.push({ t: o.T[h.i], score: 0, closed }); continue; }
+        const r = scoreHour({ sp, spot: s, t: h.t, tide: h.tide, sky: h.sky, illum: h.illum, wx: h.wx, sst: h.sst, learned: learned[spId] });
+        arr.push({ t: o.T[h.i], score: r.score, r, tide: h.tide });
+      }
+      o.series[spId] = arr;
+    }
+  }
+}
+
+// ============================================================
+// Chart (SVG strip: night shading, score bars, tide line)
+// ============================================================
+function chartSVG(s, o, spId) {
+  const ser = o.series[spId] || []; if (!ser.length) return '<p class="empty">No data</p>';
+  const PX = 7, W = ser.length * PX + 40, H = 190, top = 26, bh = 110, tideTop = 26, tideH = 110;
+  const t0 = ser[0].t, x = t => 20 + (t - t0) / HOUR * PX;
+  let g = '';
+  // night shading
+  ser.forEach(p => { if (sunAlt(p.t + 30 * MIN, s.lat, s.lon) < -0.8) g += `<rect x="${x(p.t)}" y="${top}" width="${PX + 0.5}" height="${bh}" fill="currentColor" opacity=".07"/>`; });
+  // score bars
+  ser.forEach(p => { const v = p.score / 100; g += `<rect x="${x(p.t) + 1}" y="${top + bh - v * bh}" width="${PX - 2}" height="${v * bh}" rx="1.5" fill="${scoreCol(p.score)}" opacity="${p.closed ? .15 : .85}"/>`; });
+  // tide line
+  if (o.tides.length) {
+    const hs = o.tides.map(e => e.h), lo = Math.min(...hs), hi = Math.max(...hs), pts = [];
+    for (let t = t0; t <= ser[ser.length - 1].t + HOUR; t += 20 * MIN) { const st = tideAt(o.tides, t, o.spring); if (st) pts.push(`${x(t).toFixed(1)},${(tideTop + tideH - (st.h - lo) / (hi - lo || 1) * tideH).toFixed(1)}`); }
+    g += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--tide)" stroke-width="2"/>`;
+  }
+  // day labels + noon ticks
+  const days = {};
+  ser.forEach(p => { const k = dayKey(p.t, s.tz); if (!days[k]) { days[k] = p.t; if (p === ser[0]) { const nd = ser.findIndex(q => dayKey(q.t, s.tz) !== k); if (nd > 0 && nd < 9) return; } g += `<line x1="${x(p.t)}" x2="${x(p.t)}" y1="${top - 4}" y2="${top + bh}" stroke="currentColor" opacity=".25"/><text x="${x(p.t) + 4}" y="16" font-size="12" font-weight="600" fill="currentColor">${esc(fmtD(p.t, s.tz))}</text>`; } });
+  // now marker
+  const nx = x(Date.now()); if (nx > 20) g += `<line x1="${nx}" x2="${nx}" y1="${top - 4}" y2="${top + bh + 4}" stroke="var(--go)" stroke-width="2"/>`;
+  // hour labels every 6h
+  ser.forEach(p => { const hr = +dtf(s.tz, { hour: 'numeric', hourCycle: 'h23' }).format(new Date(p.t)) % 24; if (hr % 6 === 0 && hr) g += `<text x="${x(p.t)}" y="${top + bh + 16}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${hr === 12 ? '12p' : hr > 12 ? (hr - 12) + 'p' : hr + 'a'}</text>`; });
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="7 day score and tide chart">${g}</svg>`;
+}
+function scoreCol(v) { return v >= 75 ? 'var(--go)' : v >= 62 ? 'var(--good)' : v >= 48 ? 'var(--fair)' : 'var(--poor)'; }
+
+// ============================================================
+// Alpine component
+// ============================================================
+const ICON = {
+  best: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12c3-4 6-4 9 0s6 4 9 0"/><path d="M3 18c3-4 6-4 9 0s6 4 9 0"/><path d="M12 3l1.5 3 3 .5-2.2 2 .5 3L12 10l-2.8 1.5.5-3-2.2-2 3-.5z"/></svg>',
+  spots: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+  species: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c4-6 11-6 15 0-4 6-11 6-15 0z"/><path d="M17 12l5-4v8z"/><circle cx="7" cy="11" r="1" fill="currentColor"/></svg>',
+  log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>'
+};
+window.app = function () {
+  return {
+    SPECIES, SPOTS, TYPES, LINKS, RULES_DATE, WEIGHTS, WEIGHT_NOTE,
+    tabs: [['best', 'Best', ICON.best], ['spots', 'Spots', ICON.spots], ['species', 'Species', ICON.species], ['log', 'Log', ICON.log], ['more', 'More', ICON.more]],
+    whenOpts: [['24', 'Next 24 h'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['72', '3 days'], ['168', '7 days']],
+    tab: 'best', busy: false, hasData: false, fetchedAt: 0, err: '', toast: '', pos: null, theme: '',
+    f: { when: '24', types: ['beach', 'rock', 'estuary', 'bay', 'offshore', 'dam'], sp: '', km: 0, min: 62 },
+    best: [], closedNote: '', spotList: [], speciesRows: [], tideCheck: [], hero: null, sheet: null, zoneStatus: 'Zones: not loaded yet',
+    log: [], learnRows: [], lf: { sp: 'flat', spot: '', cm: '', kept: '0', bait: '', notes: '', img: '' }, lfWarn: '',
+    nowMonth: new Date().getMonth(), map: null, layers: null,
+
+    async init() {
+      try { const st = JSON.parse(localStorage.getItem('tl.settings') || '{}'); if (st.f) Object.assign(this.f, st.f); if (st.theme) { this.theme = st.theme; this.setTheme(); } } catch (e) {}
+      this.$watch('f', () => { try { localStorage.setItem('tl.settings', JSON.stringify({ f: this.f, theme: this.theme })); } catch (e) {} }, { deep: true } );
+      M.log = (await KV.get('log')) || []; this.log = M.log;
+      const zc = await KV.get('zones'); if (zc && zc.at > Date.now() - 30 * DAY) { M.zones = zc.z; this.zoneStatus = 'No-take zones loaded (' + M.zones.length + ' areas, cached).'; }
+      const msq = await KV.get('msq'); if (msq && msq.year === new Date().getFullYear()) M.msq = msq.p;
+      const raw = await KV.get('raw'); if (raw) { M.raw = raw; this.fetchedAt = raw.at; this.rebuild(); }
+      window.__TLback = () => { if (this.sheet) { this.sheet = null; return true; } if (this.tab !== 'best') { this.go('best'); return true; } return false; };
+      if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.TidelineAndroid) navigator.serviceWorker.register('sw.js').catch(() => {});
+      if (!raw || Date.now() - raw.at > 3 * HOUR) this.refresh(false);
+      this.locate(true);
+      this.renderSpecies(); this.renderLearn();
+    },
+    statusLine() {
+      if (this.busy) return 'Updating forecast…';
+      if (this.err && !this.hasData) return this.err;
+      if (!this.fetchedAt) return 'SEQ & Northern NSW';
+      return 'Forecast ' + fmtD(this.fetchedAt, 'Australia/Brisbane') + ' ' + fmtT(this.fetchedAt, 'Australia/Brisbane') + (navigator.onLine ? '' : ' · offline');
+    },
+    ageHours() { return (Date.now() - this.fetchedAt) / HOUR; },
+    async refresh(manual) {
+      if (this.busy) return; this.busy = true; this.err = '';
+      try {
+        const raw = await fetchForecast(); M.raw = raw; this.fetchedAt = raw.at; await KV.set('raw', raw);
+        this.rebuild(); if (manual) this.say('Forecast updated');
+      } catch (e) { this.err = 'Could not update – showing last forecast'; if (manual) this.say(navigator.onLine ? 'Forecast service did not answer. Try again shortly.' : 'You are offline. Showing the last forecast.'); }
+      this.busy = false;
+      this.loadExtras();
+    },
+    async loadExtras() {
+      const yr = new Date().getFullYear(); let changed = false;
+      if (!Object.keys(M.msq).length) {
+        for (const k in PORTS) {
+          try { const ev = await fetchMSQ(PORTS[k].msq, String(yr)); const nx = String(yr + 1); let ev2 = []; try { ev2 = await fetchMSQ(PORTS[k].msq, nx); } catch (e) {} M.msq[k] = ev.concat(ev2); changed = true; } catch (e) { /* model fallback */ }
+        }
+        if (changed) await KV.set('msq', { year: yr, p: M.msq });
+      }
+      if (!M.zones.length) {
+        try { const z = await fetchZones(); if (z.length) { M.zones = z; await KV.set('zones', { at: Date.now(), z }); changed = true; this.zoneStatus = 'No-take zones loaded (' + z.length + ' areas).'; } else this.zoneStatus = 'Zone data unavailable – spots marked "check" need a manual look.'; }
+        catch (e) { this.zoneStatus = 'Zone data unavailable – spots marked "check" need a manual look.'; }
+      }
+      if (changed) this.rebuild();
+      this.drawZones();
+    },
+    rebuild() { const t0 = performance.now(); buildModel(); this.buildMs = Math.round(performance.now() - t0); this.hasData = true; this.rank(); this.renderSpots(); this.renderSpecies(); this.renderHero(); this.renderTideCheck(); if (this.sheet) this.openSpot(this.sheet.spot.id, this.sheet.sp); },
+    say(t) { this.toast = t; clearTimeout(this._tt); this._tt = setTimeout(() => this.toast = '', 2800); },
+    setTheme() { if (this.theme) document.documentElement.dataset.theme = this.theme; else delete document.documentElement.dataset.theme; try { localStorage.setItem('tl.settings', JSON.stringify({ f: this.f, theme: this.theme })); } catch (e) {} },
+    go(t) { this.tab = t; if (t === 'spots') this.$nextTick(() => this.initMap()); window.scrollTo(0, 0); },
+    toggleType(k) { const i = this.f.types.indexOf(k); if (i >= 0) { if (this.f.types.length > 1) this.f.types.splice(i, 1); } else this.f.types.push(k); this.rank(); this.renderSpots(); },
+    locate(quiet) {
+      if (!navigator.geolocation) { if (!quiet) this.say('Location not available on this device'); return; }
+      navigator.geolocation.getCurrentPosition(p => { this.pos = [p.coords.latitude, p.coords.longitude]; this.rank(); this.renderSpots(); if (!quiet) this.say('Location updated'); },
+        () => { if (!quiet) this.say('Location permission was refused'); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+    },
+    kmTo(s) { return this.pos ? Math.round(haversineKm(this.pos, [s.lat, s.lon])) : null; },
+    timeRange() {
+      const now = Date.now(), tz = 'Australia/Brisbane', w = this.f.when;
+      if (w === 'today' || w === 'tomorrow') {
+        const k = dayKey(now + (w === 'tomorrow' ? DAY : 0), tz);
+        return [t => dayKey(t, tz) === k];
+      }
+      const end = now + (+w) * HOUR; return [t => t + HOUR > now && t < end];
+    },
+    rank() {
+      if (!this.hasData) return;
+      const [inWin] = this.timeRange(), out = [], closed = new Set();
+      for (const s of SPOTS) {
+        const o = M.spot[s.id]; if (!o || !o.series || o.green) continue;
+        if (!this.f.types.includes(s.type)) continue;
+        const km = this.kmTo(s); if (this.f.km && km != null && km > this.f.km) continue;
+        for (const spId in o.series) {
+          if (this.f.sp && spId !== this.f.sp) continue;
+          const ser = o.series[spId].filter(p => inWin(p.t));
+          if (ser.some(p => p.closed)) closed.add(SPM[spId].name + ' (' + s.state + ')');
+          windows(ser, this.f.min).forEach(w => {
+            const pk = w.peak, saf = safety(s, marAt(o, pk.t), wxAt(o, o.T.indexOf(pk.t)).ws);
+            if (saf && saf.level === 'no-go') return;
+            out.push({ key: s.id + spId + w.t0, spot: s, sp: SPM[spId], score: pk.score, km, safety: saf,
+              whenText: winText(w, s.tz) + ' · best ' + fmtT(pk.t, s.tz),
+              tideText: pk.tide ? pk.tide.stage : TYPES[s.type], reasons: topReasons(pk.r) });
+          });
+        }
+      }
+      out.sort((a, b) => b.score - a.score);
+      // one card per spot+species, keep best
+      const seen = new Set(); this.best = out.filter(b => { const k = b.spot.id + b.sp.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 30);
+      this.closedNote = closed.size ? 'Closed and hidden now: ' + [...new Set([...closed].map(x => x.replace(/ \(.*/, '')))].join(', ') + '.' : '';
+    },
+    renderSpots() {
+      if (!this.hasData) { this.spotList = SPOTS.map(s => ({ ...s, best: 0, km: this.kmTo(s) })); return; }
+      const tz = 'Australia/Brisbane', today = dayKey(Date.now(), tz);
+      this.spotList = SPOTS.filter(s => this.f.types.includes(s.type)).map(s => {
+        const o = M.spot[s.id]; let best = 0, topSp = '';
+        if (o && o.series) for (const k in o.series) { o.series[k].forEach(p => { if (dayKey(p.t, tz) === today && p.score > best) { best = p.score; topSp = SPM[k].name; } }); }
+        const i = o ? Math.max(0, o.idx0) : 0;
+        const saf = o ? safety(s, marAt(o, o.T[i]), wxAt(o, i).ws) : null;
+        return { id: s.id, name: s.name, type: s.type, state: s.state, best, topSp, green: o && o.green, safety: saf, km: this.kmTo(s), lat: s.lat, lon: s.lon };
+      }).sort((a, b) => (a.green - b.green) || (this.pos ? a.km - b.km : b.best - a.best));
+      this.drawMarkers();
+    },
+    renderSpecies() {
+      const now = Date.now();
+      this.speciesRows = SPECIES.map(sp => {
+        const cq = closureFor(sp, 'QLD', now, 'Australia/Brisbane', 'tidal'), cn = closureFor(sp, 'NSW', now, 'Australia/Sydney', 'tidal');
+        let bestNow = '';
+        if (this.hasData) {
+          let b = null; for (const s of SPOTS) { const o = M.spot[s.id]; if (!o || o.green || !o.series || !o.series[sp.id]) continue; const pk = o.series[sp.id].slice(0, 48).reduce((m, p) => p.score > (m ? m.score : -1) ? p : m, null); if (pk && (!b || pk.score > b.p.score)) b = { s, p: pk }; }
+          if (b && b.p.score) bestNow = 'Best in next 48 h: <b>' + esc(b.s.name) + '</b>, ' + esc(fmtD(b.p.t, b.s.tz) + ' ' + fmtT(b.p.t, b.s.tz)) + ' (' + b.p.score + ')';
+        }
+        return { ...sp, closed: cq ? 'QLD: ' + cq.note : cn ? 'NSW: ' + cn.note : '', inSeason: sp.season[new Date().getMonth()] >= 0.7, bestNow };
+      });
+    },
+    renderHero() {
+      const s = SPOTS.find(x => x.id === 'cleveland'), o = M.spot[s.id]; if (!o) return;
+      const now = Date.now(), il = moonIllum(now), i = Math.max(0, o.idx0), wx = wxAt(o, i), ps = pressureScore(wx.p, wx.p3, wx.p24);
+      const d0 = now - 12 * HOUR, sk = o.sky, nx = a => a.filter(t => t > now)[0];
+      this.hero = { il, moonText: phaseName(il.phase) + ' · ' + Math.round(il.fraction * 100) + '% lit',
+        sunText: 'Sunrise <b>' + fmtT(nx(sk.sunrise), s.tz) + '</b> · Sunset <b>' + fmtT(nx(sk.sunset), s.tz) + '</b> · Moon overhead <b>' + fmtT(nx(sk.transit), s.tz) + '</b>',
+        pText: 'Pressure <b>' + (wx.p ? Math.round(wx.p) : '–') + ' hPa</b>, ' + esc(ps.k.toLowerCase()) };
+    },
+    moonSvg() {
+      if (!this.hero) return '';
+      const p = this.hero.il.phase, f = this.hero.il.fraction, r = 25, waxing = p < 0.5;
+      const k = (2 * f - 1) * r; // terminator ellipse x-radius
+      const sweepOuter = waxing ? 1 : 0;
+      const d = `M27 2 A${r} ${r} 0 0 ${sweepOuter} 27 52 A${Math.abs(k)} ${r} 0 0 ${(k > 0) === waxing ? 1 : 0} 27 2`;
+      return `<svg class="moon" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" fill="#1b3a3f"/><path d="${d}" fill="#f2ecd8"/></svg>`;
+    },
+    renderTideCheck() {
+      const rows = [];
+      for (const k in PORTS) {
+        const off = M.msq[k], mod = M.modelPorts && M.modelPorts[k];
+        if (off && mod && mod.length) {
+          const diffs = mod.map(e => { const m = off.filter(x => x.type === e.type).reduce((a, b) => Math.abs(b.t - e.t) < Math.abs(a.t - e.t) ? b : a, { t: Infinity }); return Math.abs(m.t - e.t) / MIN; }).filter(d => d < 180);
+          const mean = diffs.reduce((a, b) => a + b, 0) / (diffs.length || 1), mx = Math.max(...diffs);
+          rows.push({ port: PORTS[k].name, src: 'MSQ (official)', mean: Math.round(mean) + ' min', max: Math.round(mx) + ' min', pass: mx <= 15 ? '✓' : mean <= 15 ? '~' : '✗' });
+        } else rows.push({ port: PORTS[k].name, src: mod && mod.length ? 'Model only' : 'No data', mean: '–', max: '–', pass: off ? '' : 'MSQ not reachable' });
+      }
+      this.tideCheck = rows;
+    },
+    // ---- spot sheet ----
+    openSpot(id, spId) {
+      const s = SPOTS.find(x => x.id === id), o = M.spot[id];
+      const ranked = s.sp.map(k => ({ id: k, name: SPM[k].name, peak: o && o.series && o.series[k] ? Math.max(...o.series[k].map(p => p.score)) : 0 })).sort((a, b) => b.peak - a.peak);
+      const sp = spId || (ranked[0] && ranked[0].id);
+      const closedList = o && o.series ? s.sp.filter(k => o.series[k] && o.series[k][0] && o.series[k][0].closed).map(k => SPM[k].name + ': ' + o.series[k][0].closed.note).join(' · ') : '';
+      const sh = { spot: s, sp, ranked, km: this.kmTo(s), green: o && o.green, closedList, chart: '', wins: [], factors: null, advice: [], rules: '', tides: [], tideSrc: '', safety: null };
+      if (o) {
+        const i = Math.max(0, o.idx0); sh.safety = safety(s, marAt(o, o.T[i]), wxAt(o, i).ws);
+        sh.chart = chartSVG(s, o, sp);
+        const ser = o.series[sp] || [];
+        sh.wins = windows(ser, this.f.min).sort((a, b) => b.peak.score - a.peak.score).slice(0, 5).map(w => ({ score: w.peak.score, text: winText(w, s.tz), detail: (w.peak.tide ? w.peak.tide.stage + ' · ' : '') + topReasons(w.peak.r).join(' · ') }));
+        const pk = ser.reduce((m, p) => p.score > (m ? m.score : -1) ? p : m, null);
+        if (pk && pk.r) {
+          const tot = Object.values(pk.r.w).reduce((a, b) => a + b, 0);
+          sh.factors = Object.keys(pk.r.w).filter(k => pk.r.w[k] && pk.r.f[k]).map(k => ({ name: cap(k), v: pk.r.f[k].v, k: pk.r.f[k].k, w: pk.r.w[k] / tot }));
+          const m = marAt(o, pk.t);
+          sh.advice = advice(SPM[sp], { light: pk.r.f.light.k, dirty: pk.r.dirty, cloud: wxAt(o, o.T.indexOf(pk.t)).cloud });
+          if (pk.r.dirty) sh.advice.unshift({ k: 'Water', v: 'Dirty after rain – use scent and bigger profiles' });
+        } else sh.advice = advice(SPM[sp], {});
+        sh.tides = o.tides.filter(e => e.t > Date.now() - 2 * HOUR).slice(0, 12).map(e => ({ d: fmtD(e.t, s.tz), tm: fmtT(e.t, s.tz), type: e.type, h: e.h }));
+        sh.tideSrc = o.tideSrc || '';
+      } else sh.advice = advice(SPM[sp], {});
+      const rl = SPM[sp][s.state === 'NSW' ? 'nsw' : 'qld'] || {};
+      sh.rules = '<b>' + esc(SPM[sp].name) + '</b>: ' + esc(sizeText(rl)) + ' · ' + esc(bagText(rl)) + (rl.v === false ? ' <span class="tag caut">unconfirmed</span>' : '') + '<br><span class="small mute">Checked ' + RULES_DATE + ' · <a href="' + (s.state === 'NSW' ? LINKS.NSW : s.type === 'dam' ? LINKS.QLDF : LINKS.QLD) + '" target="_blank" rel="noopener">official limits</a></span>';
+      this.sheet = sh;
+    },
+    pickSp(k) { this.openSpot(this.sheet.spot.id, k); },
+    closeSpot() { this.sheet = null; },
+    logHere() { this.lf.spot = this.sheet.spot.id; this.lf.sp = this.sheet.sp; this.sheet = null; this.go('log'); },
+    // ---- map ----
+    initMap() {
+      if (this.map || typeof L === 'undefined') { if (this.map) this.map.invalidateSize(); return; }
+      const m = L.map('map', { zoomControl: true }).setView([-27.6, 153.2], 8);
+      const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery © Esri' });
+      const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(m);
+      L.control.layers({ 'Street': osm, 'Satellite': sat }).addTo(m);
+      this.map = m; this.layers = { spots: L.layerGroup().addTo(m), zones: L.layerGroup().addTo(m) };
+      this.drawMarkers(); this.drawZones();
+    },
+    drawMarkers() {
+      if (!this.map) return; const g = this.layers.spots; g.clearLayers();
+      this.spotList.forEach(s => {
+        const col = s.green ? '#8b9a9c' : s.best >= 75 ? '#ff6a3d' : s.best >= 62 ? '#1F7A63' : s.best >= 48 ? '#c98a12' : '#8b9a9c';
+        const mk = L.circleMarker([s.lat, s.lon], { radius: 9, color: '#fff', weight: 2, fillColor: col, fillOpacity: 1 }).addTo(g);
+        mk.bindTooltip(s.name + (s.green ? ' (no-take)' : ' · ' + s.best));
+        mk.on('click', () => this.openSpot(s.id));
+      });
+      if (this.pos) L.circleMarker(this.pos, { radius: 6, color: '#2f86b8', fillColor: '#2f86b8', fillOpacity: 1 }).addTo(g);
+    },
+    drawZones() {
+      if (!this.map || !M.zones.length) return; const g = this.layers.zones; g.clearLayers();
+      M.zones.forEach(z => L.geoJSON(z.g, { style: { color: '#1a9b4a', weight: 1, fillColor: '#2ecc71', fillOpacity: .25 } }).bindTooltip('No-take: ' + z.name).addTo(g));
+    },
+    // ---- log ----
+    renderLearn() { this.learnRows = SPECIES.map(s => ({ name: s.name, n: M.log.filter(c => c.sp === s.id).length })).filter(r => r.n > 0).sort((a, b) => b.n - a.n); },
+    async photo(ev) {
+      const file = ev.target.files[0]; if (!file) return;
+      const img = new Image(); img.src = URL.createObjectURL(file); await img.decode().catch(() => {});
+      const sc = Math.min(1, 1024 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = img.width * sc; c.height = img.height * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      this.lf.img = c.toDataURL('image/jpeg', 0.75);
+    },
+    async saveCatch() {
+      this.lfWarn = '';
+      let s = SPOTS.find(x => x.id === this.lf.spot), lat, lon;
+      if (s) { lat = s.lat; lon = s.lon; } else if (this.pos) { lat = this.pos[0]; lon = this.pos[1]; s = SPOTS.reduce((m, x) => haversineKm(this.pos, [x.lat, x.lon]) < haversineKm(this.pos, [m.lat, m.lon]) ? x : m, SPOTS[0]); }
+      else { this.lfWarn = 'Pick a spot or allow location.'; return; }
+      if (M.zones.some(z => pointInGeom([lon, lat], z.g))) this.lfWarn = 'Heads up: this location is inside a no-take zone.';
+      const sp = SPM[this.lf.sp], rl = sp[s.state === 'NSW' ? 'nsw' : 'qld'] || {};
+      if (this.lf.kept === '1' && this.lf.cm && ((rl.min && +this.lf.cm < rl.min) || (rl.max && +this.lf.cm > rl.max))) { this.lfWarn = 'That size is outside the legal limit (' + sizeText(rl) + '). Please release it.'; return; }
+      const t = Date.now(), o = M.spot[s.id];
+      let cond = '', tc = 'n/a';
+      if (o) {
+        const i = o.T.findIndex(x => x > t) - 1, tide = o.tides.length ? tideAt(o.tides, t, o.spring) : null, wx = i >= 0 ? wxAt(o, i) : {};
+        tc = tideClass(tide);
+        cond = [tide && tide.stage, wx.p && Math.round(wx.p) + ' hPa ' + pressureScore(wx.p, wx.p3, wx.p24).k.toLowerCase(), phaseName(moonIllum(t).phase), i >= 0 && sstFor(s, o, i) ? sstFor(s, o, i).toFixed(1) + '°C water' : ''].filter(Boolean).join(' · ');
+      }
+      const c = { id: t.toString(36), t, sp: this.lf.sp, spot: s.id, spotName: this.lf.spot ? s.name : 'Near ' + s.name, lat, lon, cm: this.lf.cm, kept: this.lf.kept, bait: this.lf.bait, notes: this.lf.notes, img: this.lf.img, cond, tc };
+      M.log.push(c); this.log = [...M.log]; await KV.set('log', M.log);
+      this.lf = { ...this.lf, cm: '', bait: '', notes: '', img: '' };
+      this.renderLearn(); scoreAll(); this.rank(); this.say('Catch saved');
+    },
+    async delCatch(id) { M.log = M.log.filter(c => c.id !== id); this.log = [...M.log]; await KV.set('log', M.log); this.renderLearn(); },
+    exportLog() {
+      const name = 'tideline-catches-' + dayKey(Date.now(), 'Australia/Brisbane') + '.json';
+      if (window.TidelineAndroid) { window.TidelineAndroid.share(name, JSON.stringify(M.log)); return; }
+      const blob = new Blob([JSON.stringify(M.log)], { type: 'application/json' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'tideline-catches-' + dayKey(Date.now(), 'Australia/Brisbane') + '.json'; a.click();
+    },
+    async importLog(ev) {
+      try { const arr = JSON.parse(await ev.target.files[0].text()); if (!Array.isArray(arr)) throw 0; const ids = new Set(M.log.map(c => c.id)); arr.forEach(c => { if (c && c.id && c.sp && !ids.has(c.id)) M.log.push(c); }); this.log = [...M.log]; await KV.set('log', M.log); this.renderLearn(); this.say('Imported'); }
+      catch (e) { this.say('That file is not a Tideline export'); }
+    },
+    spName(id) { return SPM[id] ? SPM[id].name : id; },
+    fmtDT(t, tz) { return fmtD(t, tz) + ' ' + fmtT(t, tz); },
+    sizeText, bagText, cap, scoreCol, tidePrefText
+  };
+};
+function topReasons(r) {
+  if (!r) return [];
+  return Object.keys(r.f).filter(k => r.w[k] && r.f[k].v >= 0.85).sort((a, b) => r.w[b] * r.f[b].v - r.w[a] * r.f[a].v).slice(0, 3).map(k => ({ season: 'In season', temp: 'Water ' + r.f.temp.k, light: r.f.light.k, pressure: r.f.pressure.k, tide: 'Good tide', wind: 'Light wind', moon: r.f.moon.k }[k]));
+}
+function winText(w, tz) { return fmtD(w.t0, tz) + ' ' + fmtT(w.t0, tz) + ' – ' + (dayKey(w.t1 - 1, tz) !== dayKey(w.t0, tz) ? fmtD(w.t1, tz) + ' ' : '') + fmtT(w.t1, tz); }
+function sizeText(r) { if (!r) return '–'; if (r.min && r.max) return r.min + '–' + r.max + ' cm'; if (r.min) return 'min ' + r.min + ' cm'; if (r.max) return 'max ' + r.max + ' cm'; return 'no size limit'; }
+function bagText(r) { if (!r) return '–'; return (r.bag ? 'limit ' + r.bag : '') + (r.note ? (r.bag ? ' – ' : '') + r.note : '') || '–'; }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function tidePrefText(t) { return { in: 'likes the run-in', out: 'likes the run-out', high: 'likes the top of the tide', low: 'likes the bottom of the tide', change: 'bites around the tide change', flow: 'likes moving water', any: 'no tide' }[t]; }
+window.__TL = { M, buildModel, scoreAll, parseHiLo, chartSVG };
+}
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.14.1/cdn.min.js"></script>
+</body>
+</html>
