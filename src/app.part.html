@@ -97,6 +97,15 @@ a{color:var(--primary)}
 .empty{text-align:center;color:var(--mute);padding:30px 10px}
 .spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.fishimg{width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--sand);border-radius:10px;display:block;margin:8px 0 4px}
+.fishph{width:100%;aspect-ratio:16/9;background:var(--sand);border-radius:10px;display:grid;place-items:center;margin:8px 0 4px;color:var(--mute);font-size:13px;text-align:center;padding:8px}
+.fishph svg{width:46%;max-width:180px;opacity:.35}
+.idbox{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:start;margin:6px 0 10px}
+.idbox img,.idbox .fishph{margin:0;aspect-ratio:4/3}
+.zoom{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px)}
+.zoom img{max-width:100%;max-height:78vh;object-fit:contain;border-radius:8px}
+.zoom p{color:#e9f3f0;text-align:center;margin:10px 0 0;font-size:14px}
+.credit{font-size:11px;color:var(--mute);margin:0 0 6px}
 .logimg{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none}
 [x-cloak]{display:none!important}
 .leaflet-container{font:inherit}
@@ -195,12 +204,17 @@ a{color:var(--primary)}
 <!-- ============ SPECIES ============ -->
 <section x-show="tab==='species'" x-cloak>
   <p class="small mute">Rules checked <span x-text="RULES_DATE"></span>. Always confirm on the official pages before you keep fish.</p>
+  <div class="row" style="margin-bottom:10px"><button class="btn alt sm" @click="loadPhotos(true)" :disabled="phBusy" x-text="phBusy ? 'Saving photos…' : (phCount===SPECIES.length ? 'Photos saved for offline ✓' : 'Save all photos for offline ('+phCount+'/'+SPECIES.length+')')"></button></div>
   <template x-for="s in speciesRows" :key="s.id">
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <p class="t1" x-text="s.name"></p>
         <span class="tag" :class="s.closed?'nogo':s.inSeason?'ok':''" x-text="s.closed?'Closed':s.inSeason?'In season':'Off season'"></span>
       </div>
+      <p class="small mute" style="margin:0;font-style:italic" x-text="s.sci"></p>
+      <template x-if="ph[s.id]"><div><img class="fishimg" :src="ph[s.id]" :alt="s.name" loading="lazy" @click="zoomTo(s.id)" style="cursor:zoom-in"><p class="credit"><a :href="creditLink(s.id)" target="_blank" rel="noopener" x-text="credit(s.id)"></a></p></div></template>
+      <template x-if="!ph[s.id]"><div class="fishph"><div><span x-html="fishSvg()"></span><br>Photo downloads when you're online</div></div></template>
+      <div class="adv" style="margin:4px 0 6px"><b>ID</b><span x-text="s.idf"></span><b>Look-alikes</b><span x-text="s.alike"></span></div>
       <div class="season" style="margin:8px 0 2px"><template x-for="(v,i) in s.season"><i :style="'opacity:'+(0.12+v*0.88)+(i===nowMonth?';outline:2px solid var(--go)':'')"></i></template></div>
       <div class="season"><template x-for="m in ['J','F','M','A','M','J','J','A','S','O','N','D']"><span x-text="m"></span></template></div>
       <p class="small" x-show="s.closed" style="color:var(--bad)" x-text="s.closed"></p>
@@ -223,7 +237,12 @@ a{color:var(--primary)}
     <p class="t1">Log a catch</p>
     <p class="small mute">Tide, pressure, moon, light and water temp are saved with it automatically.</p>
     <label class="f">Species</label>
-    <select x-model="lf.sp"><template x-for="s in SPECIES"><option :value="s.id" x-text="s.name"></option></template></select>
+    <select x-model="lf.sp" @change="photo1(lf.sp)"><template x-for="s in SPECIES"><option :value="s.id" x-text="s.name"></option></template></select>
+    <div class="idbox">
+      <template x-if="ph[lf.sp]"><img class="fishimg" :src="ph[lf.sp]" alt="" @click="zoomTo(lf.sp)" style="cursor:zoom-in"></template>
+      <template x-if="!ph[lf.sp]"><div class="fishph"><span x-html="fishSvg()"></span></div></template>
+      <div class="small"><b>Check the ID:</b> <span x-text="SPM_(lf.sp).idf"></span><br><span class="mute" x-text="'Not to confuse with: '+SPM_(lf.sp).alike"></span></div>
+    </div>
     <label class="f">Spot</label>
     <select x-model="lf.spot"><option value="">Here (GPS)</option><template x-for="s in SPOTS"><option :value="s.id" x-text="s.name"></option></template></select>
     <div class="grid2">
@@ -296,9 +315,10 @@ a{color:var(--primary)}
     <li>Marine park zones: Queensland Government spatial services; NSW DPIRD marine protected areas. Not for navigation – zoning plans are the legal boundaries.</li>
     <li>Rock fishing lifejackets are law in declared NSW areas (Ballina, Richmond Valley locally): <a :href="LINKS.ROCK" target="_blank" rel="noopener">NSW rules</a>. Wear one everywhere on the rocks.</li>
     <li>Stocked dams need a <a :href="LINKS.SIPS" target="_blank" rel="noopener">SIPS permit</a>. NSW needs a recreational fishing licence.</li>
+    <li>Fish photos: Wikipedia lead images from Wikimedia Commons, credited under each photo. They're downloaded once and kept on this phone. ID notes are a guide only – check the official QLD and NSW fish ID pages before keeping a fish.</li>
     <li>Spot coordinates are approximate. Your saved catches stay on this phone only.</li>
   </ul>
-  <p class="small mute">Tideline v1.1 · rules checked <span x-text="RULES_DATE"></span></p>
+  <p class="small mute">Tideline v1.2 · rules checked <span x-text="RULES_DATE"></span></p>
 </section>
 </main>
 
@@ -326,6 +346,11 @@ a{color:var(--primary)}
     </div>
     <p class="small" style="color:var(--bad)" x-show="sheet.closedList" x-text="sheet.closedList"></p>
 
+    <div class="idbox">
+      <template x-if="ph[sheet.sp]"><img class="fishimg" :src="ph[sheet.sp]" :alt="spName(sheet.sp)" @click="zoomTo(sheet.sp)" style="cursor:zoom-in"></template>
+      <template x-if="!ph[sheet.sp]"><div class="fishph"><span x-html="fishSvg()"></span></div></template>
+      <div class="small"><b x-text="spName(sheet.sp)"></b> <i class="mute" x-text="SPM_(sheet.sp).sci"></i><br><span x-text="SPM_(sheet.sp).idf"></span></div>
+    </div>
     <div class="strip" x-html="sheet.chart"></div>
     <p class="small mute">Bars: fishing score for <span x-text="spName(sheet.sp)"></span> each hour. Line: tide height. Shaded: night. Swipe for 7 days.</p>
 
@@ -362,6 +387,9 @@ a{color:var(--primary)}
  </template>
 </div>
 <div class="toast" x-show="toast" x-cloak x-text="toast" x-transition></div>
+<div class="zoom" x-show="zoom" x-cloak @click="zoom=null" x-transition.opacity>
+  <template x-if="zoom"><div><img :src="ph[zoom]" :alt="spName(zoom)"><p><b x-text="spName(zoom)"></b> · <i x-text="SPM_(zoom).sci"></i><br><span x-text="SPM_(zoom).idf"></span><br><span class="small" style="opacity:.7" x-text="credit(zoom)+' · tap to close'"></span></p></div></template>
+</div>
 
 <script>
 /*@@DATA@@*/
@@ -384,6 +412,40 @@ const KV = (() => {
     async set(k, v) { mem[k] = v; const d = await db(); if (!d) return; return new Promise(res => { try { const tx = d.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } }); }
   };
 })();
+
+// ============================================================
+// Fish photos: Wikipedia lead image (Wikimedia Commons), downloaded once, kept on the phone
+// ============================================================
+const Photos = {
+  url: {}, meta: {},
+  async load(sp, net) {
+    if (this.url[sp.id]) return true;
+    const c = await KV.get('ph:' + sp.id);
+    if (c && c.blob) { this.url[sp.id] = URL.createObjectURL(c.blob); this.meta[sp.id] = c; return true; }
+    if (!net || !navigator.onLine) return false;
+    for (const title of sp.wiki || []) {
+      try {
+        const sm = await getJSON('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')), 15000);
+        const th = sm.thumbnail && sm.thumbnail.source; if (!th) continue;
+        const src = th.replace(/\/(\d+)px-/, '/640px-');
+        let r = await fetch(src); if (!r.ok) r = await fetch(th); if (!r.ok) continue;
+        const blob = await r.blob(); if (!/^image\//.test(blob.type)) continue;
+        const file = sm.originalimage ? decodeURIComponent(sm.originalimage.source.split('/').pop()) : '';
+        let artist = '', lic = '';
+        if (file) try {
+          const ii = await getJSON('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=extmetadata&titles=File:' + encodeURIComponent(file), 15000);
+          const pg = Object.values(ii.query.pages)[0], md = pg.imageinfo && pg.imageinfo[0].extmetadata;
+          if (md) { artist = (md.Artist && md.Artist.value || '').replace(/<[^>]+>/g, '').trim().slice(0, 80); lic = md.LicenseShortName ? md.LicenseShortName.value : ''; }
+        } catch (e) {}
+        const rec = { blob, artist, lic, file, page: sm.content_urls && sm.content_urls.desktop ? sm.content_urls.desktop.page : '' };
+        await KV.set('ph:' + sp.id, rec);
+        this.url[sp.id] = URL.createObjectURL(blob); this.meta[sp.id] = rec; return true;
+      } catch (e) { /* try next title */ }
+    }
+    return false;
+  }
+};
+const FISH_SVG = '<svg viewBox="0 0 120 50" fill="currentColor" aria-hidden="true"><path d="M8 25c14-16 46-20 72-8l18-12-4 20 4 20-18-12C54 45 22 41 8 25z"/><circle cx="24" cy="22" r="2.5" fill="var(--sand)"/></svg>';
 
 const TZ = s => s.state === 'NSW' ? 'Australia/Sydney' : 'Australia/Brisbane';
 SPOTS.forEach(s => { s.tz = TZ(s); });
@@ -613,7 +675,7 @@ window.app = function () {
     f: { when: '24', types: ['beach', 'rock', 'estuary', 'bay', 'offshore', 'dam'], sp: '', km: 0, min: 62, mode: '' },
     best: [], closedNote: '', unsafeNote: '', spotList: [], speciesRows: [], tideCheck: [], hero: null, sheet: null, zoneStatus: 'Zones: not loaded yet',
     log: [], learnRows: [], lf: { sp: 'flat', spot: '', cm: '', kept: '0', bait: '', notes: '', img: '' }, lfWarn: '',
-    nowMonth: new Date().getMonth(), map: null, layers: null,
+    nowMonth: new Date().getMonth(), map: null, layers: null, ph: {}, phBusy: false, phCount: 0, zoom: null,
 
     async init() {
       try { const st = JSON.parse(localStorage.getItem('tl.settings') || '{}'); if (st.f) Object.assign(this.f, st.f); if (st.theme) { this.theme = st.theme; this.setTheme(); } } catch (e) {}
@@ -622,11 +684,13 @@ window.app = function () {
       const zc = await KV.get('zones'); if (zc && zc.at > Date.now() - 30 * DAY) { M.zones = zc.z; this.zoneStatus = 'No-take zones loaded (' + M.zones.length + ' areas, cached).'; }
       const msq = await KV.get('msq'); if (msq && msq.year === new Date().getFullYear()) M.msq = msq.p;
       const raw = await KV.get('raw'); if (raw) { M.raw = raw; this.fetchedAt = raw.at; this.rebuild(); }
-      window.__TLback = () => { if (this.sheet) { this.sheet = null; return true; } if (this.tab !== 'best') { this.go('best'); return true; } return false; };
+      window.__TLback = () => { if (this.zoom) { this.zoom = null; return true; } if (this.sheet) { this.sheet = null; return true; } if (this.tab !== 'best') { this.go('best'); return true; } return false; };
       if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.TidelineAndroid) navigator.serviceWorker.register('sw.js').catch(() => {});
       if (!raw || Date.now() - raw.at > 3 * HOUR) this.refresh(false);
       this.locate(true);
       this.renderSpecies(); this.renderLearn();
+      for (const sp of SPECIES) { if (await Photos.load(sp, false)) this.ph[sp.id] = Photos.url[sp.id]; }
+      this.ph = { ...this.ph }; this.phCount = Object.keys(this.ph).length;
     },
     statusLine() {
       if (this.busy) return 'Updating forecast…';
@@ -662,7 +726,18 @@ window.app = function () {
     rebuild() { const t0 = performance.now(); buildModel(); this.buildMs = Math.round(performance.now() - t0); this.hasData = true; this.rank(); this.renderSpots(); this.renderSpecies(); this.renderHero(); this.renderTideCheck(); if (this.sheet) this.openSpot(this.sheet.spot.id, this.sheet.sp); },
     say(t) { this.toast = t; clearTimeout(this._tt); this._tt = setTimeout(() => this.toast = '', 2800); },
     setTheme() { if (this.theme) document.documentElement.dataset.theme = this.theme; else delete document.documentElement.dataset.theme; try { localStorage.setItem('tl.settings', JSON.stringify({ f: this.f, theme: this.theme })); } catch (e) {} },
-    go(t) { this.tab = t; if (t === 'spots') this.$nextTick(() => this.initMap()); window.scrollTo(0, 0); },
+    go(t) { this.tab = t; if (t === 'spots') this.$nextTick(() => this.initMap()); if (t === 'species' || t === 'log') this.loadPhotos(false); window.scrollTo(0, 0); },
+    async loadPhotos(force) {
+      if (this.phBusy) return; this.phBusy = true;
+      for (const sp of SPECIES) { if (await Photos.load(sp, true)) this.ph = { ...this.ph, [sp.id]: Photos.url[sp.id] }; }
+      this.phCount = Object.keys(this.ph).length; this.phBusy = false;
+      if (force) this.say(this.phCount === SPECIES.length ? 'All photos saved for offline use' : this.phCount + ' of ' + SPECIES.length + ' photos saved' + (navigator.onLine ? '' : ' – connect to get the rest'));
+    },
+    async photo1(id) { const sp = SPM[id]; if (sp && !this.ph[id] && await Photos.load(sp, true)) this.ph = { ...this.ph, [id]: Photos.url[id] }; },
+    credit(id) { const m = Photos.meta[id]; if (!m) return ''; return 'Photo: ' + (m.artist || 'Wikimedia Commons') + (m.lic ? ' · ' + m.lic : '') + ' · Wikimedia Commons'; },
+    creditLink(id) { const m = Photos.meta[id]; return m && m.file ? 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(m.file) : (m && m.page) || '#'; },
+    fishSvg() { return FISH_SVG; },
+    zoomTo(id) { if (this.ph[id]) this.zoom = id; },
     toggleType(k) { const i = this.f.types.indexOf(k); if (i >= 0) { if (this.f.types.length > 1) this.f.types.splice(i, 1); } else this.f.types.push(k); this.rank(); this.renderSpots(); },
     locate(quiet) {
       if (!navigator.geolocation) { if (!quiet) this.say('Location not available on this device'); return; }
@@ -798,7 +873,7 @@ window.app = function () {
       } else sh.advice = advice(SPM[sp], {});
       const rl = SPM[sp][s.state === 'NSW' ? 'nsw' : 'qld'] || {};
       sh.rules = '<b>' + esc(SPM[sp].name) + '</b>: ' + esc(sizeText(rl)) + ' · ' + esc(bagText(rl)) + (rl.v === false ? ' <span class="tag caut">unconfirmed</span>' : '') + '<br><span class="small mute">Checked ' + RULES_DATE + ' · <a href="' + (s.state === 'NSW' ? LINKS.NSW : s.type === 'dam' ? LINKS.QLDF : LINKS.QLD) + '" target="_blank" rel="noopener">official limits</a></span>';
-      this.sheet = sh;
+      this.sheet = sh; this.photo1(sp);
     },
     pickSp(k) { this.openSpot(this.sheet.spot.id, k); },
     closeSpot() { this.sheet = null; },
@@ -867,6 +942,7 @@ window.app = function () {
       try { const arr = JSON.parse(await ev.target.files[0].text()); if (!Array.isArray(arr)) throw 0; const ids = new Set(M.log.map(c => c.id)); arr.forEach(c => { if (c && c.id && c.sp && !ids.has(c.id)) M.log.push(c); }); this.log = [...M.log]; await KV.set('log', M.log); this.renderLearn(); this.say('Imported'); }
       catch (e) { this.say('That file is not a Tideline export'); }
     },
+    SPM_(id) { return SPM[id] || {}; },
     spName(id) { return SPM[id] ? SPM[id].name : id; },
     fmtDT(t, tz) { return fmtD(t, tz) + ' ' + fmtT(t, tz); },
     sizeText, bagText, cap, scoreCol, tidePrefText
